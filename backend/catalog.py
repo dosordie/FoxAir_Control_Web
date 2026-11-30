@@ -36,7 +36,7 @@ def register_group(entry: dict, number: str = "") -> str:
     block = str(entry.get("block") or "").strip().upper()
     if block:
         return block
-    code = str(entry.get("code") or "").strip().upper()
+    code = str(entry.get("display_code") or entry.get("code") or "").strip().upper()
     if code:
         import re
         result = re.match(r"^[A-Z]+", code)
@@ -78,10 +78,30 @@ def register_description(entry: dict) -> str:
     return "\n\n".join(parts)
 
 
+def is_register_writable(number: int, entry: dict) -> bool:
+    # Packed register fields and the newly mapped Zone 2 points need their own
+    # validated editors. A whole-word write can overwrite unrelated flags.
+    return (
+        entry.get("mode") == "r/w"
+        and 0 <= number <= 65535
+        and not entry.get("byte_fields")
+        and number not in (1332, 1333)
+        and not 1381 <= number <= 1386
+    )
+
+
 def public_register(number: str, entry: dict) -> dict:
+    fields = entry.get("byte_fields") or {}
+    byte_fields = {
+        position: {key: field[key] for key in ("code", "name", "description", "value_map") if key in field}
+        for position, field in fields.items()
+        if position in ("low", "high") and isinstance(field, dict)
+    }
     return {
         "register": int(number),
         "code": entry.get("code") or "",
+        "display_code": entry.get("display_code") or "",
+        "byte_fields": byte_fields,
         "group": register_group(entry, number),
         "name": entry.get("name") or f"Register {number}",
         "description": register_description(entry),
@@ -90,7 +110,7 @@ def public_register(number: str, entry: dict) -> dict:
         "mode": entry.get("mode") or "read",
         "value_map": entry.get("value_map") if isinstance(entry.get("value_map"), dict) else {},
         "bit_map": entry.get("bit_map") if isinstance(entry.get("bit_map"), dict) else {},
-        "write_available": entry.get("mode") == "r/w" and 0 <= int(number) <= 65535,
+        "write_available": is_register_writable(int(number), entry),
     }
 
 
@@ -98,7 +118,7 @@ def search_registers(query: str = "", limit: int = 80, group: str = "", register
     term = query.strip().casefold()
     out = []
     def code_key(item):
-        code = str(item[1].get("code") or "").casefold()
+        code = str(item[1].get("display_code") or item[1].get("code") or "").casefold()
         return (not bool(code), [int(p) if p.isdigit() else p for p in re.split(r"(\d+)", code)], int(item[0]))
 
     for number, definition in sorted(load_registers().items(), key=code_key):
@@ -107,7 +127,9 @@ def search_registers(query: str = "", limit: int = 80, group: str = "", register
         row = public_register(number, definition)
         if group and row["group"].upper() != group.upper():
             continue
-        if term and not any(term in str(row[key]).casefold() for key in ("register", "code", "name")):
+        labels = [row[key] for key in ("register", "code", "display_code", "name")]
+        labels.extend(field.get("code", "") for field in row["byte_fields"].values())
+        if term and not any(term in str(label).casefold() for label in labels):
             continue
         out.append(row)
         if len(out) >= limit:

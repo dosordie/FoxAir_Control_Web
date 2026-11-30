@@ -35,6 +35,10 @@ export type Register = {
   write_available: boolean
   value_map: Record<string,string>
   bit_map?: Record<string,string>
+  display_code?: string
+  byte_fields?: Partial<Record<'low' | 'high', {
+    code?: string; name?: string; description?: string; value_map?: Record<string, string>
+  }>>
   last?: RegisterValue | null
   cloud?: {code:string;value:string|number;unit:string;timestamp:string;quality:string;display_value?:string|null}|null
 }

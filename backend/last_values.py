@@ -157,6 +157,7 @@ def remember_words(endpoint, start, words, *, transport="warmlink_raw", timestam
             "unit": unit,
             "transport": transport,
             "timestamp": stamp,
+            "code": entry.get("display_code") or entry.get("code") or "",
         }
     store.remember(rows, scope=scope)
     from backend.local_history import record

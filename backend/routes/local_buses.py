@@ -92,7 +92,9 @@ def local_snapshot(transport="display_modbus"):
         key: {
             **row,
             "name": definitions.get(key, {}).get("name") or f"Register {key}",
-            "code": definitions.get(key, {}).get("code") or "",
+            "code": definitions.get(key, {}).get("display_code")
+            or definitions.get(key, {}).get("code")
+            or "",
         }
         for key, row in manager.values().items()
     }

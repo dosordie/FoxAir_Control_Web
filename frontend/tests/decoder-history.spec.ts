@@ -8,16 +8,17 @@ it('decodes active-low contacts, active-high SG inputs and missing load outputs'
   vi.spyOn(api, 'registers').mockResolvedValue({
     catalog_size: 3,
     items: [
-      { register: 2018, name: 'Tankheizer' },
+      { register: 2018, bit_map: { '0': 'O25 WW-Tankheizer', '8': 'Zonenpumpe 1', '9': 'Zonenpumpe 2', '11': 'Unbelegt' } },
       { register: 2019, bit_map: { '0': 'Kompressor', '1': 'Reserviert' } },
       { register: 2034, bit_map: { '0': 'Hochdruckschalter', '12': 'SG Kontakt 1' } },
     ] as Register[],
   })
   const root = document.createElement('div')
   const valueFor = (register: number): RegisterValue | null => {
-    if (register !== 2034) return null
+    if (register !== 2034 && register !== 2018) return null
+    const raw = register === 2018 ? 257 : 4096
     return {
-      register, raw: 4096, value: 4096, unit: '', transport: 'warmlink_raw', quality: 'observed',
+      register, raw, value: raw, unit: '', transport: 'warmlink_raw', quality: 'observed',
       timestamp: '2026-11-24T09:00:00Z',
     }
   }
@@ -32,7 +33,7 @@ it('decodes active-low contacts, active-high SG inputs and missing load outputs'
     contacts.click()
     await nextTick()
     expect(contacts.getAttribute('aria-selected')).toBe('true')
-    expect(rows).toEqual({ 'Kompressor läuft': 'Unbekannt', 'Elektrischer Wassertankheizer': 'Unbekannt', Hochdruckschalter: 'Ein', 'SG Kontakt 1': 'Ein' })
+    expect(rows).toEqual({ 'Kompressor läuft': 'Unbekannt', 'WW-Tankheizer': 'Ein', 'Zonenpumpe 1': 'Ein', 'Zonenpumpe 2': 'Aus', Hochdruckschalter: 'Ein', 'SG Kontakt 1': 'Ein' })
   } finally {
     app.unmount()
     vi.restoreAllMocks()

@@ -14,6 +14,7 @@ const tabButtons = ref<HTMLButtonElement[]>([])
 const sections = [
   { title: 'Lastausgänge', registers: [2019, 2018] },
   { title: 'Schalterzustände', registers: [2034] },
+  { title: 'System / I/O', registers: [2146] },
 ]
 function selectTab(index: number, focus = false) {
   selectedTab.value = index
@@ -35,7 +36,11 @@ onMounted(async () => {
 })
 
 const activeLowContacts = new Set([0, 1, 2, 3, 4, 5, 6, 9])
-const cloudCodes: Partial<Record<number, string>> = { 2019: 'O01~023', 2034: 'S01~S10' }
+const cloudCodes: Partial<Record<number, string>> = {
+  2019: 'O01~023',
+  2034: 'S01~S10',
+  2146: '2146',
+}
 
 function sample(register: number) {
   const row = props.valueFor(register)
@@ -66,20 +71,14 @@ function decode(register: number) {
   const definition = definitions.value.find((row) => row.register === register)
   if (!definition) return []
   const raw = sample(register)?.raw
-  if (register === 2018) {
-    return [
-      {
-        bit: -1,
-        label: 'Elektrischer Wassertankheizer',
-        detail: definition.name,
-        rawBit: raw === 0 || raw === 1 ? raw : null,
-        on: raw === 0 ? false : raw === 1 ? true : null,
-      },
-    ]
-  }
   return Object.entries(definition.bit_map ?? {}).flatMap(([key, label]) => {
     const bit = Number(key)
-    if (!Number.isInteger(bit) || bit < 0 || bit > 15 || /reserviert|unbekannt/i.test(label))
+    if (
+      !Number.isInteger(bit) ||
+      bit < 0 ||
+      bit > 15 ||
+      /reserviert|unbekannt|unbelegt/i.test(label)
+    )
       return []
     const set = raw == null ? null : Boolean(raw & (1 << bit))
     const activeLow = register === 2034 && activeLowContacts.has(bit)
@@ -89,7 +88,7 @@ function decode(register: number) {
         : register === 2019 && bit === 2
           ? 'Lüfter aktiv'
           : label.replace(/ \((?:0=AUS\/1=EIN|active-high:[^)]*)\)$/i, '')
-    if (register === 2019) name = name.replace(/^0\d{2}\s+/, '')
+    if (register === 2019 || register === 2018) name = name.replace(/^(?:0\d{2}|O\d{2})\s+/, '')
     return [
       {
         bit,
@@ -108,8 +107,8 @@ function decode(register: number) {
     <p v-if="error" class="read-error" role="alert">{{ error }}</p>
     <p v-else-if="!definitions.length" role="status">Register werden geladen …</p>
     <p v-if="transport === 'cloud'" class="section-hint">
-      Die Cloud liefert die Ausgänge 2019 und Eingangskontakte 2034. Für Register 2018 ist nur die
-      Modbus-Zuordnung bestätigt.
+      Die Cloud liefert 2019, 2034 und 2146. Die Ausgänge in Register 2018 kommen vom lokalen
+      Modbus.
     </p>
     <div class="decoder-tabs" role="tablist" aria-label="Statusgruppen">
       <button
@@ -163,7 +162,9 @@ function decode(register: number) {
               <tr>
                 <th scope="col">Bit</th>
                 <th scope="col">Rohbit</th>
-                <th scope="col">{{ section.title === 'Lastausgänge' ? 'Ausgang' : 'Kontakt' }}</th>
+                <th scope="col">
+                  {{ register === 2034 ? 'Kontakt' : register === 2146 ? 'Funktion' : 'Ausgang' }}
+                </th>
                 <th scope="col">Status</th>
               </tr>
             </thead>
