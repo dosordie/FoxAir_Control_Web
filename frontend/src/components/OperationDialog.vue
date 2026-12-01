@@ -45,11 +45,7 @@ const current = computed(
         : null),
 )
 const options = computed(() =>
-  cloudSilent.value
-    ? ['Nicht angefordert', 'Angefordert']
-    : code.value === 'Mode'
-      ? modes
-      : binaryOptions,
+  cloudSilent.value ? ['Nicht Aktiv', 'Aktiv'] : code.value === 'Mode' ? modes : binaryOptions,
 )
 const label = computed(() => {
   const value = String(current.value?.value ?? '—')

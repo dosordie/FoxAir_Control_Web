@@ -573,7 +573,7 @@ def project_dashboard(values: dict[str, dict[str, Any]],
             pass
         else:
             output["silent_request"] = {
-                "value": "Angefordert" if word & cloud_silent.SILENT_BIT else "Nicht angefordert",
+                "value": "Aktiv" if word & cloud_silent.SILENT_BIT else "Nicht Aktiv",
                 "raw": word, "unit": "",
                 "quality": request.get("quality", "stale") if stale else "fresh",
                 "timestamp": request.get("timestamp") if stale else None,
