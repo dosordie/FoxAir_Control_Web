@@ -19,6 +19,7 @@ import urllib.request
 from typing import Any
 
 from backend.catalog import load_registers
+from backend import cloud_silent
 from backend.cloud_mapping_overrides import PUMP_REGISTERS
 
 API_ROOT = "https://cloud.linked-go.com:449/crmservice/api"
@@ -32,6 +33,7 @@ _client_key: tuple[str, str, str] | None = None
 CLOUD_REGISTERS: dict[int, str] = {
     **PUMP_REGISTERS,  # GL9 live-confirmed numeric aliases: FoxAir_Control#185.
     1011: "Power",
+    cloud_silent.REGISTER: cloud_silent.CODE,
     2012: "ModeState",
     2047: "T08",
     2048: "T04",
@@ -434,6 +436,7 @@ class CloudReader:
             raise CloudError("Cloud lieferte keine lesbaren Werte")
 
         output: dict[str, dict[str, Any]] = {}
+        silent_seen = False
         for item in items:
             if not isinstance(item, dict):
                 continue
@@ -443,6 +446,13 @@ class CloudReader:
                 code, value = next(iter(item.items()))
             else:
                 value = item.get("value", item.get("dataValue", item.get("val", item.get("currentValue"))))
+            if code == cloud_silent.CODE and code in codes:
+                if silent_seen:
+                    output.pop(code, None)
+                    continue
+                silent_seen = True
+                if any(item.get(flag) for flag in ("cached", "stale", "currentEmpty")):
+                    continue
             if code not in codes or value in (None, "") or item.get("supported") is False:
                 continue
             if not isinstance(value, (str, int, float, bool)):
@@ -497,8 +507,10 @@ def read_dashboard(*, live: bool = False) -> dict[str, Any]:
         refresh_name(client)
         if live:
             client.app_heartbeat()
+        known_live = live_codes()
+        extra = known_live if live else [code for code in known_live if code == cloud_silent.CODE]
         codes = list(dict.fromkeys([CLOUD_REGISTERS[r] for r in DASHBOARD_MAPPING.values()]
-                                    + list(optional_codes.values()) + (live_codes() if live else [])))
+                                    + list(optional_codes.values()) + extra))
         values: dict[str, dict[str, Any]] = {}
         for offset in range(0, len(codes), 50):
             chunk = codes[offset:offset+50]
@@ -552,6 +564,19 @@ def project_dashboard(values: dict[str, dict[str, Any]],
             "quality": row.get("quality", "stale") if stale else row.get("quality", "fresh"),
             "timestamp": row.get("timestamp") if stale else None,
         }
+    request = values.get(cloud_silent.CODE)
+    if request:
+        try:
+            word = cloud_silent.control_word(request.get("value"))
+        except ValueError:
+            pass
+        else:
+            output["silent_request"] = {
+                "value": "Angefordert" if word & cloud_silent.SILENT_BIT else "Nicht angefordert",
+                "raw": word, "unit": "",
+                "quality": request.get("quality", "stale") if stale else "fresh",
+                "timestamp": request.get("timestamp") if stale else None,
+            }
     # The firmware-selected runtime setpoint is distinct from the user R02
     # baseline (e.g. 35 °C). Prefer valid 2014; do NOT add an unverified
     # cloud offset, since 2014 already includes the active control selection.
@@ -579,6 +604,10 @@ def project_dashboard(values: dict[str, dict[str, Any]],
 
 def read_register(register: int) -> dict[str, Any]:
     from backend.cloud_state import catalog, merge
+    if register == cloud_silent.REGISTER:
+        from backend.transport_selection import allows
+        if not allows("cloud"):
+            raise CloudError("Cloud-Verbindung ist nicht aktiv")
     code = CLOUD_REGISTERS.get(register)
     from backend.timers import SCHEMAS
     timer_code = next((schema[register] for schema in SCHEMAS.values() if register in schema), None)
@@ -602,6 +631,12 @@ def read_register(register: int) -> dict[str, Any]:
             raise CloudError("Cloud-Konto während des Lesens gewechselt")
     if not row:
         raise CloudError("Cloud liefert für dieses Register keinen Wert")
+    raw = None
+    if code == cloud_silent.CODE:
+        try:
+            raw = cloud_silent.control_word(row.get("value"))
+        except ValueError as error:
+            raise CloudError(str(error)) from None
     merge({code: row}, source=account)
     definition = load_registers().get(str(register), {})
     edit_value = row["value"]
@@ -616,7 +651,7 @@ def read_register(register: int) -> dict[str, Any]:
     return {
         "edit_value": edit_value,
         "value": row["value"],
-        "raw": None,
+        "raw": raw,
         "unit": row.get("unit") or definition.get("unit") or
                 ("°C" if definition.get("type") == "TEMP1" else ""),
     }

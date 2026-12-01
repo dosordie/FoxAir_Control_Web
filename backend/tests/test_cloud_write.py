@@ -4,7 +4,7 @@ from unittest.mock import Mock, patch
 
 from backend import cloud_write
 from backend.cloud_write import WriteConflictError, WriteValidationError
-from backend.cloud_read import CloudError
+from backend.cloud_read import CloudError, CloudReader
 
 
 class CloudFirstWriteTests(unittest.TestCase):
@@ -59,6 +59,50 @@ class CloudFirstWriteTests(unittest.TestCase):
         self.assertTrue(cloud_write.write_control("Power",1,0)["confirmed"])
         self.reader._post.assert_called_once()
         self.assertEqual(self.reader._post.call_args.args[1]["param"][0]["value"],"1")
+
+    def test_manual_silent_reader_rejects_cached_or_ambiguous_values(self):
+        reader = CloudReader("test", "test", "test")
+        item = {"code": "hanControl", "value": 2}
+        for rows in ([{**item, "stale": True}], [item, item]):
+            with self.subTest(rows=rows), patch.object(
+                reader, "_request_auth",
+                return_value={"error_code": "0", "isReusltSuc": True, "objectResult": rows},
+            ):
+                self.assertEqual(reader.read_codes(["hanControl"]), {})
+
+    def test_manual_silent_preserves_other_bits_and_retries_only_readback(self):
+        self.reader.read_codes.side_effect = [
+            {"hanControl": {"value": "0000000000001000"}},
+            {"hanControl": {"value": 8}},
+            {"hanControl": {"value": 10}},
+        ]
+        with patch("backend.transport_selection.allows", return_value=True):
+            result = cloud_write.write_silent(True, 8)
+        self.assertTrue(result["confirmed"])
+        self.assertEqual(self.reader.read_codes.call_count, 3)
+        self.reader._post.assert_called_once_with(
+            "app/device/control?lang=de",
+            {"appId": "16", "param": [{"deviceCode": "device-in-tests", "protocolCode": "hanControl", "value": "0000000000001010"}]},
+            token="fake",
+        )
+
+    def test_manual_silent_refuses_action_bits_or_a_changed_baseline(self):
+        with patch("backend.transport_selection.allows", return_value=True):
+            for word, expected in ((1, 1), (4, 4), (8, 0)):
+                with self.subTest(word=word, expected=expected):
+                    self.reader.read_codes.return_value = {"hanControl": {"value": word}}
+                    with self.assertRaises(WriteConflictError):
+                        cloud_write.write_silent(True, expected)
+        self.reader._post.assert_not_called()
+
+    def test_manual_silent_requires_full_word_readback(self):
+        self.reader.read_codes.side_effect = [
+            {"hanControl": {"value": 8}},
+            *[{"hanControl": {"value": 2}}] * 3,
+        ]
+        with patch("backend.transport_selection.allows", return_value=True):
+            self.assertFalse(cloud_write.write_silent(True, 8)["confirmed"])
+        self.reader._post.assert_called_once()
 
     def test_silent_rejects_nonbinary_before_network(self):
         with self.assertRaises(WriteValidationError): cloud_write.write_control("H22",2,0)

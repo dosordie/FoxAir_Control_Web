@@ -85,6 +85,7 @@ def is_register_writable(number: int, entry: dict) -> bool:
         entry.get("mode") == "r/w"
         and 0 <= number <= 65535
         and not entry.get("byte_fields")
+        and not entry.get("cloud_silent_bit_write")
         and number not in (1332, 1333)
         and not 1381 <= number <= 1386
     )

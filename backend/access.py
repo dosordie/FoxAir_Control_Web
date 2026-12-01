@@ -65,7 +65,12 @@ class AccessMiddleware:
         from backend.transport_selection import matches
 
         transport = request.query_params.get("transport")
-        if path in ("/api/cloud/values", "/api/cloud/scan", "/api/cloud/write"):
+        if path in (
+            "/api/cloud/values",
+            "/api/cloud/scan",
+            "/api/cloud/write",
+            "/api/cloud/silent",
+        ):
             transport = "cloud"
         if transport and not matches(transport):
             return await JSONResponse(
@@ -80,6 +85,7 @@ class AccessMiddleware:
             or path
             in (
                 "/api/cloud/write",
+                "/api/cloud/silent",
                 "/api/warmlink/write",
                 "/api/local/display_modbus/scan",
             )

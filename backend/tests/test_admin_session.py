@@ -38,6 +38,16 @@ class SessionPermissionsTests(unittest.TestCase):
             self.assertEqual(response.status_code, 403)
             write.assert_not_called()
 
+    def test_guest_cannot_send_manual_silent(self):
+        with patch("backend.main.write_silent") as write:
+            result = self.client.post(
+                "/api/cloud/silent",
+                json={"enabled": True, "expected": 0},
+                headers={"x-foxair-admin": "1"},
+            )
+            self.assertEqual(result.status_code, 403)
+            write.assert_not_called()
+
     def test_cookie_auth_requires_header_and_logout_revokes_it(self):
         login = self.client.post("/api/admin/login", json={
             "admin_password": "secure-password-for-tests",

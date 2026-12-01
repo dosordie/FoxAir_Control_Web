@@ -48,7 +48,7 @@ for code in WARMLINK_644_DISCOVERY_CODES:
         cloud_type = "live"
     elif reg is not None and 1000 <= reg <= 1999:
         cloud_type = "static"
-    if code in {f"Fault{i}" for i in range(1, 11)}:
+    if code == "hanControl" or code in {f"Fault{i}" for i in range(1, 11)}:
         cloud_type = "live"
     confidence = str(meta.get("confidence") or "")
     unit = str(meta.get("unit") or local.get("unit") or "")

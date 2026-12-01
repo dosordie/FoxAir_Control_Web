@@ -1,6 +1,6 @@
 {
   "repository": "dosordie/FoxAir_Control",
-  "ref": "826069b810067509aae0f42dbeef71c6af9912f8",
+  "ref": "1bca4360ac489d6e642e210e610546db47cb41b5",
   "managed_files": [
     "foxair_phnix_registers.json",
     "foxair_phnix_display_registers.json",
@@ -8,8 +8,8 @@
   ],
   "checksum_format": "sha256-utf8-lf",
   "sha256": {
-    "foxair_phnix_registers.json": "849ba5673badda3152fe3d0c168f1a7549ecbf3ecbf6afc5c85888293a7ceeef",
+    "foxair_phnix_registers.json": "ca8534ef4ed8e56ef1039416b742903e598a2987fb08c8c3613c2e25047cb07c",
     "foxair_phnix_display_registers.json": "43fec1ee23c1bf1c8c95ba761cee30ceefcbf099a4510e9f1fcb59e453dba636",
-    "foxair_phnix_knowledge.json": "1dd6dd80c53f071b6b79377749f4565937db49f6665b0fb0fe949fd35b5e665e"
+    "foxair_phnix_knowledge.json": "2fc1089b47873701eca1b765b6c7748d1ca0da1b4545e31074cb0e0b6c4e2bcc"
   }
 }

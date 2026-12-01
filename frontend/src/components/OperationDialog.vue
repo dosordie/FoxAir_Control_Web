@@ -15,7 +15,7 @@ const emit = defineEmits<{ updated: []; refreshCloud: [] }>()
 const controls = {
   Power: { register: 1011, label: 'Ein / Aus' },
   Mode: { register: 1012, label: 'Betriebsart' },
-  H22: { register: 1030, label: 'Ruhemodus' },
+  H22: { register: 1030, label: 'Ruhemodus-Freigabe' },
 }
 type ControlCode = keyof typeof controls
 const modes = ['Warmwasser', 'Heizen', 'Kühlen', 'Warmwasser + Heizen', 'Warmwasser + Kühlen']
@@ -30,16 +30,27 @@ const error = ref('')
 const feedback = ref('')
 let generation = 0
 
+const cloudSilent = computed(() => code.value === 'H22' && props.transport === 'cloud')
+const dialogLabel = computed(() =>
+  cloudSilent.value ? 'Manueller Ruhemodus' : code.value ? controls[code.value].label : '',
+)
+
 const current = computed(
   () =>
     source.value ??
-    (props.transport === 'cloud'
+    (!cloudSilent.value && props.transport === 'cloud'
       ? (props.cloudRows.find((row) => row.code === code.value) ?? null)
       : props.transport === 'display_modbus' && code.value
         ? (props.cachedValue?.(controls[code.value].register) ?? null)
         : null),
 )
-const options = computed(() => (code.value === 'Mode' ? modes : binaryOptions))
+const options = computed(() =>
+  cloudSilent.value
+    ? ['Nicht angefordert', 'Angefordert']
+    : code.value === 'Mode'
+      ? modes
+      : binaryOptions,
+)
 const label = computed(() => {
   const value = String(current.value?.value ?? '—')
   return options.value[Number(value)] ?? value
@@ -50,8 +61,10 @@ const canWrite = computed(() => {
     props.canOperate &&
     !writing.value &&
     !reading.value &&
+    (!cloudSilent.value || draft.value === '0' || draft.value === '1') &&
     ['cloud', 'warmlink_raw', 'standard_modbus'].includes(props.transport) &&
     !!row &&
+    (!cloudSilent.value || source.value?.raw != null) &&
     row.value !== null &&
     ['fresh', 'cached'].includes(row.quality)
   )
@@ -74,10 +87,19 @@ async function refresh() {
   const transport = props.transport
   reading.value = true
   error.value = ''
+  const manualSilent = cloudSilent.value
+  if (manualSilent) source.value = null
   try {
-    const row = await api.read(controls[control].register, transport)
+    const row = await api.read(manualSilent ? 1016 : controls[control].register, transport)
+    if (manualSilent && (row.raw == null || !Number.isInteger(row.raw)))
+      throw new Error('Manuelle Silent-Anforderung ist nicht lesbar.')
     if (request !== generation || transport !== props.transport) return
-    const rawValue = transport === 'cloud' ? row.value : (row.raw ?? row.value)
+    const rawValue =
+      manualSilent && row.raw != null
+        ? Number(Boolean(row.raw & 2))
+        : transport === 'cloud'
+          ? row.value
+          : (row.raw ?? row.value)
     const value = Number.isFinite(Number(rawValue)) ? Number(rawValue) : rawValue
     source.value = { ...row, value }
     draft.value = String(value)
@@ -113,17 +135,21 @@ async function submit() {
   feedback.value = ''
   error.value = ''
   const isLte = transport === 'warmlink_raw'
+  const manualSilent = cloudSilent.value
+  const baseline = source.value?.raw
   try {
     const result =
-      transport === 'standard_modbus' && 'raw' in row
-        ? await api.writeParameter(
-            controls[control].register,
-            transport,
-            desired,
-            String(row.raw),
-            transport,
-          )
-        : await (isLte ? api.warmlinkWrite : api.cloudWrite)(control, desired, String(row.value))
+      manualSilent && baseline != null
+        ? await api.cloudSilent(desired === '1', baseline)
+        : transport === 'standard_modbus' && 'raw' in row
+          ? await api.writeParameter(
+              controls[control].register,
+              transport,
+              desired,
+              String(row.raw),
+              transport,
+            )
+          : await (isLte ? api.warmlinkWrite : api.cloudWrite)(control, desired, String(row.value))
     if (request === generation) {
       const readback = generation + 1
       await refresh()
@@ -134,7 +160,9 @@ async function submit() {
           feedback.value =
             result.status === 'unchanged'
               ? 'Wert ist bereits eingestellt.'
-              : controls[control].label + ' wurde durch ' + connection + '-Readback bestätigt.'
+              : manualSilent
+                ? 'Manuelle Anforderung per Cloud-Readback bestätigt.'
+                : controls[control].label + ' wurde durch ' + connection + '-Readback bestätigt.'
         } else {
           error.value = result.message || 'Schreiben nicht bestätigt; bitte Wert kontrollieren.'
         }
@@ -164,7 +192,7 @@ defineExpose({ open })
     @close="reset"
   >
     <div class="special-top">
-      <h2 id="operation-title">{{ code ? controls[code].label : '' }}</h2>
+      <h2 id="operation-title">{{ dialogLabel }}</h2>
       <button
         class="outlined-action"
         type="button"
@@ -176,6 +204,10 @@ defineExpose({ open })
     </div>
     <template v-if="code">
       <p class="section-hint">{{ transportLabel }} · Aktueller Wert: {{ label }}</p>
+      <p v-if="cloudSilent" class="section-hint">
+        Die Anforderung wirkt bei freigegebenem Ruhemodus (H22). Der tatsächliche Status ist am
+        Gerät über Register 2108 abrufbar.
+      </p>
       <p v-if="transport === 'display_modbus' && !source && current" class="section-hint">
         Letzter gespeicherter Wert · {{ new Date(current.timestamp!).toLocaleString('de-DE') }}
       </p>

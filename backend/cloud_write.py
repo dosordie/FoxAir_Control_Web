@@ -5,13 +5,13 @@ Exactly one control attempt; transport failures never replay a mutation.
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
-import threading
 import time
 from typing import Any
 
 from backend.cloud_config import credentials
 from backend.cloud_read import CloudError, _reader, _cloud_lock
 from backend.cloud_state import merge, log_event
+from backend import cloud_silent
 
 MIN_WRITE_GAP = 5.0
 _LAST_WRITE = 0.0
@@ -67,7 +67,6 @@ def _limit(row: dict[str, Any] | None, name: str) -> Decimal:
 
 
 def write_control(code: str, requested: Any, expected: Any, *, require_seven_point=False) -> dict[str, Any]:
-    global _LAST_WRITE
     # Legacy controls or grants exported from the pinned desktop source only.
     desired, wire_value = _format_value(code, requested)
     expected_value = _number(expected)
@@ -113,55 +112,103 @@ def write_control(code: str, requested: Any, expected: Any, *, require_seven_poi
         if desired == previous:
             return {"status": "unchanged", "confirmed": True, "code": code,
                     "value": float(desired)}
-        if not client.token:
-            raise CloudError("Keine authentifizierte Cloud-Verbindung")
-        payload = {
-            "appId": "16",
-            "param": [{
-                "deviceCode": client.device_code,
-                "protocolCode": code,
-                "value": wire_value,
-            }],
-        }
-        # Set the cooldown BEFORE sending: an unclear timeout must never be
-        # automatically repeated by this API.
-        _LAST_WRITE = time.monotonic()
-        log_event("write", "Cloud-Steuerbefehl einmalig gesendet")
+        return _send_and_verify(client, account, code, wire_value, desired)
+
+
+def write_silent(enabled: bool, expected: int) -> dict[str, Any]:
+    from backend.transport_selection import LOCK as selection_lock, allows
+
+    account = credentials()
+    if not all(account):
+        raise CloudError("Cloud-Konto nicht vollständig eingerichtet")
+    with selection_lock, _cloud_lock:
+        if not allows("cloud"):
+            raise WriteConflictError("Cloud-Verbindung ist nicht aktiv")
+        if _LAST_WRITE and time.monotonic() - _LAST_WRITE < MIN_WRITE_GAP:
+            raise WriteConflictError("Nächster Schreibvorgang frühestens nach fünf Sekunden")
+        client = _reader()
+        code = cloud_silent.CODE
+        row = client.read_codes([code]).get(code)
+        if not row:
+            raise WriteValidationError("Manuelle Silent-Anforderung ist für dieses Gerät nicht lesbar")
         try:
-            # Deliberately bypass _request_auth: that helper retries a request
-            # after login renewal, unsafe for a potentially applied write.
-            reply = client._post("app/device/control?lang=en", payload, token=client.token)
-        except CloudError:
-            log_event("warn", "Cloud-Schreibantwort unklar; kein automatischer Retry")
-            return {"status": "unconfirmed", "confirmed": False, "code": code,
-                    "message": "Cloud-Schreibantwort unklar; aktuellen Zustand neu lesen"}
-        if not client._ok(reply):
-            log_event("error", "Cloud-Schreibauftrag von API nicht bestätigt")
-            return {"status": "rejected", "confirmed": False, "code": code,
-                    "message": "Cloud hat Steuerauftrag nicht bestätigt"}
+            previous = cloud_silent.control_word(row.get("value"))
+        except ValueError as exc:
+            raise WriteValidationError(str(exc)) from None
         if credentials() != account:
-            return {"status": "unconfirmed", "confirmed": False, "code": code,
-                    "message": "Cloud-Konto gewechselt; Readback verworfen"}
+            raise WriteConflictError("Cloud-Konto während der Prüfung gewechselt")
+        if previous != expected:
+            raise WriteConflictError("Manuelle Anforderungen wurden inzwischen geändert; bitte neu lesen")
+        desired = (previous | cloud_silent.SILENT_BIT) if enabled else (previous & ~cloud_silent.SILENT_BIT)
+        if desired == previous:
+            return {"status": "unchanged", "confirmed": True, "code": code, "value": int(enabled)}
+        if previous & cloud_silent.ACTION_BITS:
+            raise WriteConflictError("Manuelles Abtauen oder Heizen ist angefordert; Silent nicht gesendet")
+        result = _send_and_verify(
+            client, account, code, f"{desired:016b}", desired,
+            parse=cloud_silent.control_word, language="de",
+        )
+        if result["confirmed"]:
+            result["value"] = int(enabled)
+        return result
+
+
+def _send_and_verify(client, account, code, wire_value, desired, *, parse=_number, language="en"):
+    global _LAST_WRITE
+    if not client.token:
+        raise CloudError("Keine authentifizierte Cloud-Verbindung")
+    payload = {
+        "appId": "16",
+        "param": [{
+            "deviceCode": client.device_code,
+            "protocolCode": code,
+            "value": wire_value,
+        }],
+    }
+    # Set the cooldown BEFORE sending: an unclear timeout must never be
+    # automatically repeated by this API.
+    _LAST_WRITE = time.monotonic()
+    log_event("write", "Cloud-Steuerbefehl einmalig gesendet")
+    try:
+        # Deliberately bypass _request_auth: that helper retries a request
+        # after login renewal, unsafe for a potentially applied write.
+        reply = client._post(f"app/device/control?lang={language}", payload, token=client.token)
+    except CloudError:
+        log_event("warn", "Cloud-Schreibantwort unklar; kein automatischer Retry")
+        return {"status": "unconfirmed", "confirmed": False, "code": code,
+                "message": "Cloud-Schreibantwort unklar; aktuellen Zustand neu lesen"}
+    if not client._ok(reply):
+        log_event("error", "Cloud-Schreibauftrag von API nicht bestätigt")
+        return {"status": "rejected", "confirmed": False, "code": code,
+                "message": "Cloud hat Steuerauftrag nicht bestätigt"}
+    if credentials() != account:
+        return {"status": "unconfirmed", "confirmed": False, "code": code,
+                "message": "Cloud-Konto gewechselt; Readback verworfen"}
+    attempts = 3 if code == cloud_silent.CODE else 1
+    message = "Kein gültiger Readback; nicht erneut senden"
+    for _ in range(attempts):
         time.sleep(0.8)
         try:
-            fresh = client.read_codes([code])
+            row = client.read_codes([code]).get(code)
         except CloudError:
-            log_event("warn", "Cloud-Readback nicht verfügbar")
-            return {"status": "unconfirmed", "confirmed": False, "code": code,
-                    "message": "Steuerauftrag angenommen, aber Readback nicht verfügbar"}
-        row = fresh.get(code)
-        if not row or credentials() != account:
-            return {"status": "unconfirmed", "confirmed": False, "code": code,
-                    "message": "Kein gültiger Readback; nicht erneut senden"}
-        merge({code: row}, source=account)
+            message = "Steuerauftrag angenommen, aber Readback nicht verfügbar"
+            continue
+        if credentials() != account:
+            message = "Cloud-Konto gewechselt; Readback verworfen"
+            break
+        if not row:
+            message = "Kein gültiger Readback; nicht erneut senden"
+            continue
         try:
-            actual = _number(row["value"])
-        except WriteValidationError:
-            actual = None
-        if actual is not None and abs(actual - desired) <= (Decimal("0.05") if code == "R02" else 0):
+            actual = parse(row["value"])
+        except (ValueError, KeyError):
+            message = "Kein gültiger Readback; nicht erneut senden"
+            continue
+        merge({code: row}, source=account)
+        if abs(actual - desired) <= (Decimal("0.05") if code == "R02" else 0):
             log_event("write", "Cloud-Schreibwert per Readback bestätigt")
             return {"status": "confirmed", "confirmed": True, "code": code,
                     "value": float(actual)}
-        log_event("warn", "Cloud-Readback weicht vom angeforderten Wert ab")
-        return {"status": "unconfirmed", "confirmed": False, "code": code,
-                "message": "Cloud-Readback abweichend; Gerät nicht erneut beschreiben"}
+        message = "Cloud-Readback abweichend; Gerät nicht erneut beschreiben"
+    log_event("warn", message)
+    return {"status": "unconfirmed", "confirmed": False, "code": code, "message": message}
