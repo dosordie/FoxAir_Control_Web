@@ -20,7 +20,7 @@ from typing import Any
 
 from backend.catalog import load_registers
 from backend import cloud_silent
-from backend.cloud_mapping_overrides import PUMP_REGISTERS
+from backend.cloud_mapping_overrides import PUMP_REGISTERS, cloud_register_unit
 
 API_ROOT = "https://cloud.linked-go.com:449/crmservice/api"
 _TIMEOUT = 12
@@ -652,8 +652,10 @@ def read_register(register: int) -> dict[str, Any]:
         "edit_value": edit_value,
         "value": row["value"],
         "raw": raw,
-        "unit": row.get("unit") or definition.get("unit") or
-                ("°C" if definition.get("type") == "TEMP1" else ""),
+        "unit": cloud_register_unit(
+            register, row.get("unit") or definition.get("unit") or
+            ("°C" if definition.get("type") == "TEMP1" else ""),
+        ),
     }
 
 

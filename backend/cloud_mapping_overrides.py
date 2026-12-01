@@ -1,15 +1,20 @@
-"""Temporary read-only mappings backed by desktop issue #185 (GL9 live evidence).
-
-Remove after the pinned desktop exporter provides these confirmed aliases.
-No interpretation or alias is assigned to the empty T_PWM_* candidates.
-"""
+"""Web corrections for the pinned Cloud catalog."""
 
 EVIDENCE = "https://github.com/dosordie/FoxAir_Control/issues/185"
 PUMP_REGISTERS = {2115: "2115", 2116: "2116"}
 
 
+def cloud_register_unit(register: int | None, unit: str) -> str:
+    # H10 is the Modbus unit address. WarmLink labels it as a temperature.
+    return "" if register == 1024 else unit
+
+
 def supplement_catalog(rows):
     result = [dict(row) for row in rows]
+    for row in result:
+        if "unit" in row:
+            row["unit"] = cloud_register_unit(row.get("register"), row["unit"])
+    # Remove the read-only pump aliases when the pinned desktop exporter supplies them.
     indexed = {row["code"]: row for row in result}
     for register, code in PUMP_REGISTERS.items():
         existing = indexed.get(code)

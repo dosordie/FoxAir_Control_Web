@@ -13,6 +13,7 @@ import sqlite3
 import threading
 
 from backend.cloud_config import STATE_DIR
+from backend.cloud_mapping_overrides import cloud_register_unit
 
 
 def installation_key():
@@ -110,6 +111,8 @@ class LastValues:
             result = {}
             for register, payload in rows:
                 row = json.loads(payload)
+                if row.get("transport") == "cloud" and "unit" in row:
+                    row["unit"] = cloud_register_unit(register, row["unit"])
                 age = (now - datetime.fromisoformat(row["timestamp"])).total_seconds()
                 result[str(register)] = {
                     **row,
@@ -200,7 +203,9 @@ def remember_cloud(rows, account):
             "raw": None,
             "unit": ""
             if label is not None
-            else row.get("unit") or mapping.get("unit") or "",
+            else cloud_register_unit(
+                register, row.get("unit") or mapping.get("unit") or ""
+            ),
             "transport": "cloud",
             "code": code,
             "display_value": label,
