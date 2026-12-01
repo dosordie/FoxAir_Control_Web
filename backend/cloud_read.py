@@ -106,6 +106,7 @@ class CloudReader:
                      "app/device/deviceList", "app/device/getDeviceStatus",
                      "house/info/listOwnerHouses", "houseRelDevice/v4/selectHouseToDeviceData",
                      "app/device/control", "app/device/control?lang=en",
+                     "app/device/control?lang=de",
                      "device/snapshot/listCollectData", "app/device/ota/judgeUpgradeList",
                      "app/device/getControlDetailStatusByDeviceCode",
                      "app/device/queryDeviceById", "app/product/queryProductById",
