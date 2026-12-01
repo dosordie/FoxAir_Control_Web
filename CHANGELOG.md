@@ -1,5 +1,10 @@
 # Änderungen
 
+## v0.1.18
+
+- Der manuelle Ruhemodus funktioniert über LTE- und Standard-Modbus wie über die Cloud. Der Schalter ändert Bit 1 in Register 1016, erhält die übrigen Bits und bestätigt die Änderung per Rücklesung.
+- Die Ruhemodus-Freigabe H22 bleibt unter **Parameter** einstellbar. Display-Modbus zeigt den manuellen Ruhemodus lesend an, sobald ein Wert vorliegt.
+
 ## v0.1.17
 
 - Der manuelle Ruhemodus lässt sich in der Cloud ein- und ausschalten. FoxWeb liest den gesetzten Wert zur Bestätigung zurück. Die Übersicht und der Dialog zeigen „Aktiv“ oder „Nicht Aktiv“.
