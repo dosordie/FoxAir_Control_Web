@@ -78,43 +78,88 @@ it('writes a standard Modbus operation with a freshly read raw value', async () 
   }
 })
 
-it('uses the scoped Cloud action for manual Silent with the full register baseline', async () => {
+it.each([
+  ['cloud', 'Cloud'],
+  ['warmlink_raw', 'LTE'],
+  ['standard_modbus', 'Standard-Modbus'],
+] as const)(
+  'uses the scoped %s action for manual Silent with the full baseline',
+  async (transport, label) => {
+    const read = vi.spyOn(api, 'read').mockResolvedValue({
+      register: 1016,
+      value: '0000000000001000',
+      raw: 8,
+      transport,
+      quality: 'fresh',
+      timestamp: '2026-12-01T10:00:00Z',
+      unit: '',
+    })
+    const silent = vi
+      .spyOn(api, 'writeSilent')
+      .mockResolvedValue({ confirmed: true, status: 'confirmed' })
+    const cloudWrite = vi.spyOn(api, 'cloudWrite')
+    const warmlinkWrite = vi.spyOn(api, 'warmlinkWrite')
+    const parameterWrite = vi.spyOn(api, 'writeParameter')
+    const root = document.createElement('div')
+    const app = createApp(OperationDialog, {
+      transport,
+      transportLabel: label,
+      admin: true,
+      canOperate: true,
+      cloudRows: [],
+    })
+    const dialog = app.mount(root)
+    try {
+      dialog.open('Silent')
+      await vi.waitFor(() =>
+        expect(root.querySelector<HTMLSelectElement>('select')?.value).toBe('0'),
+      )
+      const select = root.querySelector<HTMLSelectElement>('select')!
+      select.value = '1'
+      select.dispatchEvent(new Event('change'))
+      await nextTick()
+      root.querySelector<HTMLButtonElement>('.main-action')!.click()
+      await vi.waitFor(() =>
+        expect(root.textContent).toContain(`Manuelle Anforderung per ${label}-Readback bestätigt`),
+      )
+      expect(read.mock.calls).toEqual([
+        [1016, transport],
+        [1016, transport],
+      ])
+      expect(silent).toHaveBeenCalledExactlyOnceWith(transport, true, 8)
+      expect(cloudWrite).not.toHaveBeenCalled()
+      expect(warmlinkWrite).not.toHaveBeenCalled()
+      expect(parameterWrite).not.toHaveBeenCalled()
+    } finally {
+      app.unmount()
+    }
+  },
+)
+
+it('shows manual Silent read-only on Display-Modbus', async () => {
   const read = vi.spyOn(api, 'read').mockResolvedValue({
     register: 1016,
-    value: '0000000000001000',
-    raw: 8,
-    transport: 'cloud',
-    quality: 'fresh',
+    raw: 2,
+    value: 2,
+    transport: 'display_modbus',
+    quality: 'observed',
     timestamp: '2026-12-01T10:00:00Z',
     unit: '',
   })
-  const silent = vi
-    .spyOn(api, 'cloudSilent')
-    .mockResolvedValue({ confirmed: true, status: 'confirmed' })
-  const h22 = vi.spyOn(api, 'cloudWrite')
   const root = document.createElement('div')
   const app = createApp(OperationDialog, {
-    transport: 'cloud',
-    transportLabel: 'Cloud',
+    transport: 'display_modbus',
+    transportLabel: 'Modbus-Display',
     admin: true,
     canOperate: true,
     cloudRows: [],
   })
   const dialog = app.mount(root)
   try {
-    dialog.open('H22')
-    await vi.waitFor(() => expect(root.querySelector<HTMLSelectElement>('select')?.value).toBe('0'))
-    const select = root.querySelector<HTMLSelectElement>('select')!
-    select.value = '1'
-    select.dispatchEvent(new Event('change'))
-    await nextTick()
-    root.querySelector<HTMLButtonElement>('.main-action')!.click()
-    await vi.waitFor(() =>
-      expect(root.textContent).toContain('Manuelle Anforderung per Cloud-Readback bestätigt'),
-    )
-    expect(read).toHaveBeenCalledWith(1016, 'cloud')
-    expect(silent).toHaveBeenCalledExactlyOnceWith(true, 8)
-    expect(h22).not.toHaveBeenCalled()
+    dialog.open('Silent')
+    await vi.waitFor(() => expect(root.textContent).toContain('Aktueller Wert: Aktiv'))
+    expect(read).toHaveBeenCalledExactlyOnceWith(1016, 'display_modbus')
+    expect(root.querySelector<HTMLButtonElement>('.main-action')!.disabled).toBe(true)
   } finally {
     app.unmount()
   }

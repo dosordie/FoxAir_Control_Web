@@ -6,6 +6,7 @@ Read-only/service entries never become writable through browser metadata.
 
 import time
 
+from backend import silent_control
 from backend.catalog import is_register_writable, load_registers
 from backend.cloud_write import _number, WriteValidationError, WriteConflictError
 
@@ -186,6 +187,65 @@ def convert_baseline(register, entry, expected, source, target):
     if signed and not entry.get("value_map") and raw >= 32768:
         raw -= 65536
     return str(raw / SCALES.get(kind, 1))
+
+
+def write_silent(transport, enabled, expected):
+    """Apply the manual request with a fresh Modbus baseline and full-word readback."""
+    from backend.diagnostics import log_event
+    from backend.last_values import remember_words
+    from backend.rtu import open_rtu
+    from backend.settings import standard_endpoint, warmlink_endpoint
+    from backend.transport_selection import LOCK, allows
+    from backend.warmlink import open_warmlink
+
+    if transport not in ("warmlink_raw", "standard_modbus"):
+        raise WriteValidationError("Verbindung unterstützt keine manuelle Silent-Steuerung")
+    provider, open_session = (
+        (warmlink_endpoint, open_warmlink)
+        if transport == "warmlink_raw"
+        else (standard_endpoint, open_rtu)
+    )
+    register = silent_control.REGISTER
+    with LOCK:
+        if not allows(transport):
+            raise WriteConflictError("Modbus-Verbindung ist nicht aktiv")
+        endpoint = provider()
+        if endpoint is None:
+            raise WriteValidationError("Modbus-Anschluss nicht eingerichtet")
+        with open_session(endpoint) as client:
+            if time.monotonic() - _last_write.get(endpoint, -1000) < 5:
+                raise WriteConflictError("Nächster Schreibauftrag frühestens nach fünf Sekunden")
+            previous = client.read_holding(register, 1)[0]
+            if previous != expected:
+                raise WriteConflictError("Manuelle Anforderungen wurden inzwischen geändert; bitte neu lesen")
+            try:
+                desired = silent_control.silent_word(previous, enabled)
+            except ValueError as exc:
+                raise WriteConflictError(str(exc)) from None
+            if provider() != endpoint:
+                raise WriteConflictError("Anschluss während der Prüfung geändert")
+            if desired == previous:
+                return {"status": "unchanged", "confirmed": True, "value": int(enabled)}
+            _last_write[endpoint] = time.monotonic()
+            try:
+                client.write_one(register, desired)
+                time.sleep(0.8)
+                actual = client.read_holding(register, 1)[0]
+                remember_words(endpoint, register, [actual], transport=transport)
+            except (OSError, ValueError):
+                log_event("write-error", "Modbus-Silent: Antwort unklar; keine Wiederholung")
+                return {
+                    "status": "unconfirmed", "confirmed": False,
+                    "message": "Modbus-Schreibantwort unklar; Silent-Zustand neu lesen",
+                }
+    if actual != desired:
+        log_event("write-error", "Modbus-Silent: Readback abweichend")
+        return {
+            "status": "unconfirmed", "confirmed": False,
+            "message": "Modbus-Readback weicht ab; Silent-Zustand neu lesen",
+        }
+    log_event("write", "Modbus-Silent per Readback bestätigt")
+    return {"status": "confirmed", "confirmed": True, "value": int(enabled)}
 
 
 def write(register, transport, requested, expected, *, expected_transport=None, curve_edit=False):
