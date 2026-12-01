@@ -6,7 +6,7 @@ Read-only/service entries never become writable through browser metadata.
 
 import time
 
-from backend.catalog import load_registers
+from backend.catalog import is_register_writable, load_registers
 from backend.cloud_write import _number, WriteValidationError, WriteConflictError
 
 SCALES = {
@@ -31,8 +31,8 @@ _last_write = {}
 
 def definition(register):
     entry = load_registers().get(str(register), {})
-    if entry.get("mode") != "r/w" or not 0 <= register <= 65535:
-        raise WriteValidationError("Register ist im Quellkatalog nicht schreibbar")
+    if not is_register_writable(register, entry):
+        raise WriteValidationError("Schreiben für dieses Register ist in FoxWeb nicht freigegeben")
     return entry
 
 

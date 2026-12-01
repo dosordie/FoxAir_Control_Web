@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
-from pydantic import BaseModel, Field, StrictInt, StrictFloat
+from pydantic import StrictBool, BaseModel, Field, StrictInt, StrictFloat
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -19,7 +19,7 @@ from backend.cloud_state import (catalog as full_cloud_catalog, value_rows as cl
     scan_start as cloud_scan_start, logs as cloud_logs, log_event as cloud_log_event)
 from backend.cloud_read import CloudError, read_dashboard as cloud_dashboard, cached_dashboard, read_register as cloud_read_register, discover_devices, selected_device_status
 from backend.cloud_dialogs import definitions as cloud_dialog_definitions, refresh as refresh_cloud_dialog
-from backend.cloud_write import write_control, WriteValidationError, WriteConflictError
+from backend.cloud_write import write_control, write_silent, WriteValidationError, WriteConflictError
 from backend.web_update import status as web_update_status, request_update as web_request_update
 from backend.register_definitions import (
     DASHBOARD_FIELDS, DIAGNOSTIC_FIELDS, LTE_DASHBOARD_BLOCKS as LTE_READ_BLOCKS,
@@ -373,6 +373,24 @@ def write_cloud_first(payload: CloudFirstWrite, request: Request):
         raise HTTPException(status_code=503, detail=str(exc)) from None
 
 
+class CloudSilentWrite(BaseModel):
+    enabled: StrictBool
+    expected: StrictInt = Field(ge=0, le=65535)
+
+
+@app.post("/api/cloud/silent")
+def set_cloud_silent(payload: CloudSilentWrite, request: Request):
+    require_admin(request)
+    try:
+        return write_silent(payload.enabled, payload.expected)
+    except WriteConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    except WriteValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except CloudError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from None
+
+
 class TimerWrite(BaseModel):
     transport: Literal["cloud", "warmlink_raw", "standard_modbus"]
     values: dict[str, StrictInt]
@@ -567,7 +585,7 @@ def dashboard(transport: str = "cloud", live: bool = False, passive: bool = Fals
             metrics = cloud_dashboard(live=live)
             for key, item in metrics.items():
                 snapshot["metrics"][key] = {**item, "timestamp": item.get("timestamp") or snapshot["timestamp"]} if item else None
-            count = sum(item is not None for key, item in metrics.items() if key not in DIAGNOSTIC_FIELDS)
+            count = sum(metrics.get(key) is not None for key in DASHBOARD_FIELDS if key not in DIAGNOSTIC_FIELDS)
             snapshot["status"] = "online" if count == len(DASHBOARD_FIELDS) - len(DIAGNOSTIC_FIELDS) else ("partial" if count else "unavailable")
             if not count:
                 snapshot["error"] = "Keine unterstützten Cloud-Werte zurückgegeben"
@@ -582,7 +600,7 @@ def dashboard(transport: str = "cloud", live: bool = False, passive: bool = Fals
             # Never synthesize a live online state from cached values. The
             # original timestamps and explicit stale quality are preserved.
             for key, item in cached_dashboard().items():
-                if key in snapshot["metrics"] and item:
+                if (key in snapshot["metrics"] or key == "silent_request") and item:
                     snapshot["metrics"][key] = item
             snapshot["error"] = str(exc) + " · letzte bekannte Werte (veraltet)"
             snapshot["status"] = "unavailable"

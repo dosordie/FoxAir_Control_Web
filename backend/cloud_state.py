@@ -19,6 +19,7 @@ from typing import Any
 
 from backend.diagnostics import log_event, logs
 from backend.cloud_config import credentials
+from backend.cloud_mapping_overrides import cloud_register_unit
 from backend.cloud_read import CloudError, UnsupportedCloudCode, _reader, _cloud_lock
 
 _LOCK = threading.RLock()
@@ -210,8 +211,9 @@ def value_rows() -> dict[str, Any]:
             "register": row.get("register"),
             "group": row.get("group") or "CLOUD",
             "kind": row.get("kind") or "other",
-            "unit": "" if label is not None else
-                    ((current or {}).get("unit") or row.get("unit") or ""),
+            "unit": "" if label is not None else cloud_register_unit(
+                row.get("register"), (current or {}).get("unit") or row.get("unit") or "",
+            ),
             "confidence": row.get("confidence") or "",
             "value": current.get("value") if current else None,
             "display_value": label,

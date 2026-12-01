@@ -19,7 +19,7 @@ export type Dashboard = {
   timestamp: string
   error: string | null
   device_name?: string
-  metrics: Record<'power' | 'mode' | 'flow' | 'tank' | 'outdoor' | 'return' | 'supply' | 'target' | 'base_target' | 'silent' | 'compressor_frequency' | 'electrical_power' | 'thermal_power' | 'cop' | 'pump_pwm', Metric> & Partial<Record<Exclude<OverviewField, 'spread'>, Metric>>
+  metrics: Record<'power' | 'mode' | 'flow' | 'tank' | 'outdoor' | 'return' | 'supply' | 'target' | 'base_target' | 'silent' | 'compressor_frequency' | 'electrical_power' | 'thermal_power' | 'cop' | 'pump_pwm', Metric> & Partial<Record<Exclude<OverviewField, 'spread'> | 'silent_request', Metric>>
   live_supported: boolean
 }
 export type Transport = { id: TransportId; name: string; configured: boolean; read_supported: boolean; reason: string }
@@ -35,6 +35,10 @@ export type Register = {
   write_available: boolean
   value_map: Record<string,string>
   bit_map?: Record<string,string>
+  display_code?: string
+  byte_fields?: Partial<Record<'low' | 'high', {
+    code?: string; name?: string; description?: string; value_map?: Record<string, string>
+  }>>
   last?: RegisterValue | null
   cloud?: {code:string;value:string|number;unit:string;timestamp:string;quality:string;display_value?:string|null}|null
 }
@@ -243,6 +247,8 @@ export const api = {
     post<{ authenticated: boolean; role: string; username?: string }>('/api/admin/login', { admin_password, username }),
   adminLogout: () =>
     post<{ authenticated: boolean; role: string; username?: string }>('/api/admin/logout', {}),
+  cloudSilent: (enabled: boolean, expected: number) =>
+    post<CloudWriteResult>('/api/cloud/silent', { enabled, expected }),
   cloudWrite: (code: 'Power' | 'Mode' | 'H22' | 'R02', value: string, expected: string) =>
     post<CloudWriteResult>('/api/cloud/write', { code, value, expected }),
   cloudStatus: () => get<CloudConfigStatus>('/api/cloud/config'),

@@ -1,10 +1,11 @@
 """Only allowlisted Mode/R02 PHNIX controls, no retries and verified readback."""
+import json
 import unittest
 from unittest.mock import Mock, patch
 
 from backend import cloud_write
 from backend.cloud_write import WriteConflictError, WriteValidationError
-from backend.cloud_read import CloudError
+from backend.cloud_read import API_ROOT, CloudError, CloudReader
 
 
 class CloudFirstWriteTests(unittest.TestCase):
@@ -59,6 +60,69 @@ class CloudFirstWriteTests(unittest.TestCase):
         self.assertTrue(cloud_write.write_control("Power",1,0)["confirmed"])
         self.reader._post.assert_called_once()
         self.assertEqual(self.reader._post.call_args.args[1]["param"][0]["value"],"1")
+
+    def test_manual_silent_reader_rejects_cached_or_ambiguous_values(self):
+        reader = CloudReader("test", "test", "test")
+        item = {"code": "hanControl", "value": 2}
+        for rows in ([{**item, "stale": True}], [item, item]):
+            with self.subTest(rows=rows), patch.object(
+                reader, "_request_auth",
+                return_value={"error_code": "0", "isReusltSuc": True, "objectResult": rows},
+            ):
+                self.assertEqual(reader.read_codes(["hanControl"]), {})
+
+    def test_manual_silent_preserves_other_bits_and_retries_only_readback(self):
+        reader = CloudReader(*self.acc)
+        reader.token = "fake"
+        reads = [
+            {"hanControl": {"value": "0000000000001000"}},
+            {"hanControl": {"value": 8}},
+            {"hanControl": {"value": 10}},
+        ]
+        response = Mock(status=200, headers={})
+        response.read.return_value = b'{"isReusltSuc": true}'
+        with (
+            patch("backend.cloud_write._reader", return_value=reader),
+            patch("backend.transport_selection.allows", return_value=True),
+            patch("backend.transport_selection.paused", return_value=False),
+            patch.object(reader, "read_codes", side_effect=reads) as read_codes,
+            patch("backend.cloud_read.urllib.request.urlopen") as urlopen,
+        ):
+            urlopen.return_value.__enter__.return_value = response
+            result = cloud_write.write_silent(True, 8)
+        self.assertTrue(result["confirmed"])
+        self.assertEqual(read_codes.call_count, 3)
+        urlopen.assert_called_once()
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.full_url, f"{API_ROOT}/app/device/control?lang=de")
+        self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(request.get_header("X-token"), "fake")
+        self.assertEqual(
+            json.loads(request.data),
+            {"appId": "16", "param": [{
+                "deviceCode": "device-in-tests",
+                "protocolCode": "hanControl",
+                "value": "0000000000001010",
+            }]},
+        )
+
+    def test_manual_silent_refuses_action_bits_or_a_changed_baseline(self):
+        with patch("backend.transport_selection.allows", return_value=True):
+            for word, expected in ((1, 1), (4, 4), (8, 0)):
+                with self.subTest(word=word, expected=expected):
+                    self.reader.read_codes.return_value = {"hanControl": {"value": word}}
+                    with self.assertRaises(WriteConflictError):
+                        cloud_write.write_silent(True, expected)
+        self.reader._post.assert_not_called()
+
+    def test_manual_silent_requires_full_word_readback(self):
+        self.reader.read_codes.side_effect = [
+            {"hanControl": {"value": 8}},
+            *[{"hanControl": {"value": 2}}] * 3,
+        ]
+        with patch("backend.transport_selection.allows", return_value=True):
+            self.assertFalse(cloud_write.write_silent(True, 8)["confirmed"])
+        self.reader._post.assert_called_once()
 
     def test_silent_rejects_nonbinary_before_network(self):
         with self.assertRaises(WriteValidationError): cloud_write.write_control("H22",2,0)

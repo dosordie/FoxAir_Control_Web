@@ -5,10 +5,39 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from backend import cloud_state
-from backend.cloud_read import UnsupportedCloudCode
+from backend.cloud_read import UnsupportedCloudCode, read_register
+from backend.last_values import LastValues
 
 
 class FullCatalogScanTests(unittest.TestCase):
+    def test_unit_address_has_no_temperature_unit(self):
+        account = ("test-user", "test-password", "test-device")
+        catalog = [
+            {"code": "H10", "register": 1024, "confidence": "confirmed", "unit": "°C"},
+            {"code": "T04", "register": 2048, "confidence": "confirmed", "unit": "°C"},
+        ]
+        cloud_values = {"H10": {"value": "3", "unit": "°C"},
+                        "T04": {"value": 8.5, "unit": "°C"}}
+        reader = Mock()
+        reader.read_codes.return_value = cloud_values
+        with TemporaryDirectory() as tmp:
+            store = LastValues(Path(tmp) / "last.sqlite", identity=lambda: "test")
+            with patch.object(cloud_state, "catalog", return_value=catalog), \
+                    patch.object(cloud_state, "_reset_if_changed", return_value=account), \
+                    patch.object(cloud_state, "_ROWS", cloud_values), \
+                    patch.object(cloud_state, "merge"), \
+                    patch("backend.cloud_read.credentials", return_value=account), \
+                    patch("backend.cloud_read._reader", return_value=reader):
+                result = read_register(1024)
+                self.assertEqual((result["value"], result["unit"]), ("3", ""))
+                rows = {row["code"]: row for row in cloud_state.value_rows()["items"]}
+                self.assertEqual(rows["H10"]["unit"], "")
+                self.assertEqual(rows["T04"]["unit"], "°C")
+
+            store.remember({"1024": {**cloud_values["H10"], "transport": "cloud",
+                                     "timestamp": "2026-01-01T00:00:00+00:00"}})
+            self.assertEqual(store.values()["1024"]["unit"], "")
+
     def test_all_known_candidates_tried_without_losing_valid_results(self):
         account = ("not-real-user", "not-real-password", "not-real-device")
         candidates = [

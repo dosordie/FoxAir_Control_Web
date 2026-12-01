@@ -15,11 +15,26 @@ class HumanReadableRegisterTests(unittest.TestCase):
             rows = search_registers("", limit=2)
         self.assertEqual([r["code"] for r in rows], ["R01", "R02"])
 
+    def test_local_aliases_and_packed_fields_are_searchable(self):
+        offset = search_registers("R204")[0]
+        self.assertEqual((offset["register"], offset["display_code"]), (1235, "R204"))
+        packed = next(row for row in search_registers("P18") if row["register"] == 1481)
+        self.assertEqual(packed["byte_fields"]["low"]["code"], "P18")
+        self.assertEqual(packed["byte_fields"]["high"]["code"], "Z25")
+        self.assertFalse(packed["write_available"])
+        self.assertFalse(search_registers("1381")[0]["write_available"])
+        from backend.parameter_write import definition
+        from backend.cloud_write import WriteValidationError
+        for register in (1481, 1486, 1332, 1381):
+            with self.subTest(register=register), self.assertRaises(WriteValidationError):
+                definition(register)
+
     def test_reviewed_enum_labels(self):
         defs = load_registers()
         self.assertEqual(public_register("1012", defs["1012"])["value_map"]["1"], "Heizen")
         self.assertEqual(cloud_state.display_label(1012, "1.0"), "Heizen")
         self.assertEqual(cloud_state.display_label(1011, 1), "Ein")
+        self.assertIn("Normalbetrieb", cloud_state.display_label(2133, "5"))
         self.assertEqual(cloud_state.display_label(1236, "2"), "7-Punkt-Kennlinie")
         self.assertEqual(cloud_state.display_label(2045, "39.2"), None)
         self.assertEqual(cloud_state.display_label(None, 1), None)

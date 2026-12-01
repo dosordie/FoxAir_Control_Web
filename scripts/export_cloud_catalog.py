@@ -24,10 +24,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from backend.cloud_mapping_overrides import supplement_catalog
 sys.path.insert(0, str(upstream))
 from cloud.warmlink_codes import (
-    WARMLINK_644_DISCOVERY_CODES, merged_cloud_metadata,
+    RETRY_WHEN_EMPTY_CLOUD_CODES, WARMLINK_644_DISCOVERY_CODES, merged_cloud_metadata,
     code_name,
 )
-from cloud.warmlink_ios308_catalog import WARMLINK_IOS308_CODE_SET
 from cloud.register_resolver import resolve_cloud_projection_register
 from cloud.cloud_write_helpers import cloud_code_for_register, cloud_code_is_write_candidate
 from cloud.warmlink_codes import cloud_hint
@@ -49,7 +48,7 @@ for code in WARMLINK_644_DISCOVERY_CODES:
         cloud_type = "live"
     elif reg is not None and 1000 <= reg <= 1999:
         cloud_type = "static"
-    if code in {f"Fault{i}" for i in range(1, 11)}:
+    if code == "hanControl" or code in {f"Fault{i}" for i in range(1, 11)}:
         cloud_type = "live"
     confidence = str(meta.get("confidence") or "")
     unit = str(meta.get("unit") or local.get("unit") or "")
@@ -70,7 +69,7 @@ for code in WARMLINK_644_DISCOVERY_CODES:
         "kind": cloud_type,
         "unit": unit,
         "confidence": confidence,
-        "retry_when_empty": code in WARMLINK_IOS308_CODE_SET,
+        "retry_when_empty": code in RETRY_WHEN_EMPTY_CLOUD_CODES,
     })
 rows = supplement_catalog(rows)
 if len(rows) < 400:

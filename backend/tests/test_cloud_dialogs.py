@@ -14,7 +14,7 @@ class CloudDialogTests(unittest.TestCase):
         catalog = [
             {"code": "SG01"}, {"code": "SG Status"}, {"code": "H36"},
             {"code": "CP1-1"}, {"code": "TimerMuteOnHour"},
-            {"code": "M1 Start"}, {"code": "Fault1"}, {"code": "O01~023"}, {"code": "S01~S10"},
+            {"code": "M1 Start"}, {"code": "Fault1"}, {"code": "O01~023"}, {"code": "S01~S10"}, {"code": "2146"},
         ]
         with patch("backend.cloud_dialogs.catalog", return_value=catalog):
             dialogs = cloud_dialogs.definitions()
@@ -22,8 +22,8 @@ class CloudDialogTests(unittest.TestCase):
                          {"wp", "at", "sg", "silent", "timer", "fault", "decoder"})
         self.assertEqual({row["id"] for row in dialogs if row["read_only"]}, {"fault", "decoder"})
         decoder = next(row for row in dialogs if row["id"] == "decoder")
-        self.assertEqual(decoder["local_registers"], [2018, 2019, 2034])
-        self.assertEqual(decoder["codes"], ["O01~023", "S01~S10"])
+        self.assertEqual(decoder["local_registers"], [2018, 2019, 2034, 2146])
+        self.assertEqual(decoder["codes"], ["O01~023", "S01~S10", "2146"])
         sg = next(row for row in dialogs if row["id"] == "sg")
         self.assertEqual(sg["codes"], ["SG01", "SG Status"])
         at = next(row for row in dialogs if row["id"] == "at")

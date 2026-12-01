@@ -43,6 +43,7 @@ import ParameterFilters from './components/ParameterFilters.vue'
 import ParameterDetails from './components/ParameterDetails.vue'
 import LteScanSummary from './components/LteScanSummary.vue'
 import ParameterValue from './components/ParameterValue.vue'
+import PackedRegisterDetails from './components/PackedRegisterDetails.vue'
 import type { Page } from './types/navigation'
 import { useRegisterFavorites } from './composables/useRegisterFavorites'
 import { useRegisterCatalog } from './composables/useRegisterCatalog'
@@ -673,7 +674,7 @@ onBeforeUnmount(() => {
                   <ExpertGira v-if="key === 'gira'" class="glance-wide" @values="giraItems = $event" />
                   <button v-else-if="key === 'power'" type="button" class="operation operation-button" :disabled="transportPaused" @click="operationDialog?.open('Power')"><span class="operation-icon"><Power :size="24" /></span><span>Ein / Aus</span><strong>{{ powerText }}</strong></button>
                   <button v-else-if="key === 'mode'" type="button" class="operation operation-button" :disabled="transportPaused" @click="operationDialog?.open('Mode')"><span class="operation-icon"><Sun :size="24" /></span><span>Modus</span><strong>{{ modeText }}</strong></button>
-                  <button v-else-if="key === 'silent'" type="button" class="operation operation-button" :disabled="transportPaused" @click="operationDialog?.open('H22')"><span class="operation-icon"><VolumeX :size="24" /></span><span>Ruhemodus</span><strong>{{ metric('silent').replace('Silent-Modus ', '') }}</strong></button>
+                  <button v-else-if="key === 'silent'" type="button" class="operation operation-button" :disabled="transportPaused" @click="operationDialog?.open('H22')"><span class="operation-icon"><VolumeX :size="24" /></span><span>{{ selectedTransport === 'cloud' ? 'Manueller Ruhemodus' : 'Ruhemodus-Freigabe' }}</span><strong>{{ selectedTransport === 'cloud' ? (snapshot?.transport === 'cloud' ? metric('silent_request') : '—') : metric('silent').replace('Silent-Modus ', '') }}</strong></button>
                   <button v-else-if="key === 'parameters'" type="button" class="main-action glance-wide" @click="navigate('parameters')"><SlidersHorizontal :size="19" /><span>Parameter & Einstellungen</span><ArrowRight :size="19" /></button>
                   <div v-else-if="key.startsWith('spacer:')" class="glance-spacer" aria-hidden="true"></div>
                   <div v-else-if="key === 'last_defrost'" class="power-summary">
@@ -730,7 +731,7 @@ onBeforeUnmount(() => {
             <p v-if="!cloudView&&catalogError" role="alert" class="read-error">{{ catalogError }}</p>
             <div v-if="!cloudView" class="register-items">
               <button v-for="entry in registers" :key="entry.register" class="register-item" :class="{ active: selectedRegister?.register === entry.register }" @click="selectRegister(entry)">
-                <span class="register-code">{{ entry.code || entry.register }}</span>
+                <span class="register-code">{{ entry.display_code || entry.code || entry.register }}</span>
                 <span class="register-title">{{ entry.name }}<small>{{ entry.register }}</small></span>
                 <span class="register-measure" :class="{ unknown: currentRegisterValue(entry.register)?.value == null,
                     'is-stale': currentRegisterValue(entry.register)?.quality === 'stale' }"
@@ -775,9 +776,10 @@ onBeforeUnmount(() => {
             </template>
             <template v-else-if="!cloudView && selectedRegister">
               <span class="section-caption">PARAMETERDETAILS</span>
-              <div class="detail-top"><div><span class="register-code large">{{ selectedRegister.code || selectedRegister.register }}</span><h2>{{ selectedRegister.name }}</h2></div><button type="button" class="favorite-button" :class="{selected:isFavorite(selectedRegister.register)}" :aria-pressed="isFavorite(selectedRegister.register)" :aria-label="isFavorite(selectedRegister.register)?'Favorit entfernen':'Als Favorit merken'" @click="toggleFavorite(selectedRegister.register)"><Star :size="23" :fill="isFavorite(selectedRegister.register)?'currentColor':'none'" /></button></div>
+              <div class="detail-top"><div><span class="register-code large">{{ selectedRegister.display_code || selectedRegister.code || selectedRegister.register }}</span><h2>{{ selectedRegister.name }}</h2></div><button type="button" class="favorite-button" :class="{selected:isFavorite(selectedRegister.register)}" :aria-pressed="isFavorite(selectedRegister.register)" :aria-label="isFavorite(selectedRegister.register)?'Favorit entfernen':'Als Favorit merken'" @click="toggleFavorite(selectedRegister.register)"><Star :size="23" :fill="isFavorite(selectedRegister.register)?'currentColor':'none'" /></button></div>
               <ParameterValue :value="currentRegisterValue(selectedRegister.register)?.display_value ?? selectedRegister.cloud?.display_value ?? currentRegisterValue(selectedRegister.register)?.value ?? selectedRegister.cloud?.value" :unit="currentRegisterValue(selectedRegister.register)?.unit ?? selectedRegister.cloud?.unit ?? ''" :timestamp="currentRegisterValue(selectedRegister.register)?.timestamp ?? selectedRegister.cloud?.timestamp" :quality="currentRegisterValue(selectedRegister.register)?.quality" />
-              <div class="detail-metadata"><span>Modbus-Register <strong>{{ selectedRegister.register }}</strong></span><span>Gruppe <strong>{{ selectedRegister.group }}</strong></span><span>Typ <strong>{{ selectedRegister.type }}</strong></span><span>Zugriff <strong>{{ selectedRegister.mode }}</strong></span><span>Quelle <strong>{{ valueSource(selectedRegister.register) }}</strong></span></div>
+              <div class="detail-metadata"><span>Modbus-Register <strong>{{ selectedRegister.register }}</strong></span><span>Gruppe <strong>{{ selectedRegister.group }}</strong></span><span>Typ <strong>{{ selectedRegister.type }}</strong></span><span>Zugriff <strong>{{ selectedRegister.mode === 'r/w' && !selectedRegister.write_available ? 'Lesend in FoxWeb' : selectedRegister.mode }}</strong></span><span>Quelle <strong>{{ valueSource(selectedRegister.register) }}</strong></span></div>
+              <PackedRegisterDetails :register="selectedRegister" :value="currentRegisterValue(selectedRegister.register)" />
               <h3 class="parameter-description-title">Beschreibung & Hinweise</h3>
               <p class="description parameter-description">{{ selectedRegister.description || 'Keine zusätzliche Beschreibung vorhanden.' }}</p>
               <p v-if="readError" class="read-error">{{ readError }}</p>

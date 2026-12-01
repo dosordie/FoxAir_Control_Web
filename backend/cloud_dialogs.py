@@ -33,7 +33,7 @@ _BASE_DIALOGS = (
            for suffix in ("Start", "End", "Mode", "Heating Target",
                           "Cooling Target", "Hot Water Target", "Max. Power")) +
      ("M1_2 Enalbe", "M3_4 Enalbe", "M5_6 Enalbe")),
-    ("decoder", "Schalterzustände", "Lastausgänge und Eingangskontakte", ("O01~023", "S01~S10")),
+    ("decoder", "Schalterzustände", "Lastausgänge und Eingangskontakte", ("O01~023", "S01~S10", "2146")),
     ("fault", "Störungsübersicht", "Status- und Fehlerwörter, keine Fehlerfreiheit bei fehlenden Werten",
      ("O01~023",) + tuple(f"Fault{i}" for i in range(1, 11))),
 )
@@ -47,7 +47,7 @@ _LOCAL_REGISTERS = {
     "at": (1236, 1234, 1235, 1250, 1251, 1252, 1253, 1254, 1255, 1164, 1165, 2048, 2014),
     "sg": (*range(1334, 1342), 2034, 2133),
     "fault": tuple(range(2081, 2091)),
-    "decoder": (2018, 2019, 2034),
+    "decoder": (2018, 2019, 2034, 2146),
 }
 
 

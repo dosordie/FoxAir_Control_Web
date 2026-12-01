@@ -119,7 +119,7 @@ class RegisterCache:
                 "quality": quality,
                 "timestamp": datetime.fromtimestamp(stamp, timezone.utc).isoformat(),
                 "transport": "warmlink_raw",
-                "code": entry.get("code") or "",
+                "code": entry.get("display_code") or entry.get("code") or "",
                 "name": entry.get("name") or f"Register {register}",
                 "group": register_group(entry, str(register)),
             }
