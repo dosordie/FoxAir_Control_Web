@@ -1,5 +1,12 @@
 # Änderungen
 
+## v0.1.17
+
+- Der manuelle Ruhemodus lässt sich in der Cloud ein- und ausschalten. FoxWeb liest den gesetzten Wert zur Bestätigung zurück. Die Übersicht und der Dialog zeigen „Aktiv“ oder „Nicht Aktiv“.
+- H10 (Geräteadresse) wird auch bei gespeicherten Cloud-Werten als Zahl ohne Temperatureinheit angezeigt.
+- Der Registerkatalog übernimmt die aktualisierten Namen und Zuordnungen aus FoxAir Control. Parameterdetails zeigen die einzelnen Felder von Registern, die mehrere Werte enthalten.
+- Unter **Schalterzustände** zeigt der neue Reiter **System / I/O** die Funktionen aus Register 2146. Die Ansicht der Lastausgänge berücksichtigt die aktualisierte Modbus-Belegung.
+
 ## v0.1.16
 
 - Der Linux-Installer verwendet für die Startprüfung die IP-Adresse und den Port aus dem systemd-Dienst. Bei einem Fehlschlag nennt er die geprüfte Adresse und den letzten Fehler.
