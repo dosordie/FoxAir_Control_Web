@@ -11,7 +11,7 @@ from typing import Any
 from backend.cloud_config import credentials
 from backend.cloud_read import CloudError, _reader, _cloud_lock
 from backend.cloud_state import merge, log_event
-from backend import cloud_silent
+from backend import silent_control
 
 MIN_WRITE_GAP = 5.0
 _LAST_WRITE = 0.0
@@ -127,26 +127,27 @@ def write_silent(enabled: bool, expected: int) -> dict[str, Any]:
         if _LAST_WRITE and time.monotonic() - _LAST_WRITE < MIN_WRITE_GAP:
             raise WriteConflictError("Nächster Schreibvorgang frühestens nach fünf Sekunden")
         client = _reader()
-        code = cloud_silent.CODE
+        code = silent_control.CODE
         row = client.read_codes([code]).get(code)
         if not row:
             raise WriteValidationError("Manuelle Silent-Anforderung ist für dieses Gerät nicht lesbar")
         try:
-            previous = cloud_silent.control_word(row.get("value"))
+            previous = silent_control.control_word(row.get("value"))
         except ValueError as exc:
             raise WriteValidationError(str(exc)) from None
         if credentials() != account:
             raise WriteConflictError("Cloud-Konto während der Prüfung gewechselt")
         if previous != expected:
             raise WriteConflictError("Manuelle Anforderungen wurden inzwischen geändert; bitte neu lesen")
-        desired = (previous | cloud_silent.SILENT_BIT) if enabled else (previous & ~cloud_silent.SILENT_BIT)
+        try:
+            desired = silent_control.silent_word(previous, enabled)
+        except ValueError as exc:
+            raise WriteConflictError(str(exc)) from None
         if desired == previous:
             return {"status": "unchanged", "confirmed": True, "code": code, "value": int(enabled)}
-        if previous & cloud_silent.ACTION_BITS:
-            raise WriteConflictError("Manuelles Abtauen oder Heizen ist angefordert; Silent nicht gesendet")
         result = _send_and_verify(
             client, account, code, f"{desired:016b}", desired,
-            parse=cloud_silent.control_word, language="de",
+            parse=silent_control.control_word, language="de",
         )
         if result["confirmed"]:
             result["value"] = int(enabled)
@@ -184,7 +185,7 @@ def _send_and_verify(client, account, code, wire_value, desired, *, parse=_numbe
     if credentials() != account:
         return {"status": "unconfirmed", "confirmed": False, "code": code,
                 "message": "Cloud-Konto gewechselt; Readback verworfen"}
-    attempts = 3 if code == cloud_silent.CODE else 1
+    attempts = 3 if code == silent_control.CODE else 1
     message = "Kein gültiger Readback; nicht erneut senden"
     for _ in range(attempts):
         time.sleep(0.8)

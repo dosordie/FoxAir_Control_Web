@@ -19,7 +19,7 @@ import urllib.request
 from typing import Any
 
 from backend.catalog import load_registers
-from backend import cloud_silent
+from backend import silent_control
 from backend.cloud_mapping_overrides import PUMP_REGISTERS, cloud_register_unit
 
 API_ROOT = "https://cloud.linked-go.com:449/crmservice/api"
@@ -33,7 +33,7 @@ _client_key: tuple[str, str, str] | None = None
 CLOUD_REGISTERS: dict[int, str] = {
     **PUMP_REGISTERS,  # GL9 live-confirmed numeric aliases: FoxAir_Control#185.
     1011: "Power",
-    cloud_silent.REGISTER: cloud_silent.CODE,
+    silent_control.REGISTER: silent_control.CODE,
     2012: "ModeState",
     2047: "T08",
     2048: "T04",
@@ -447,7 +447,7 @@ class CloudReader:
                 code, value = next(iter(item.items()))
             else:
                 value = item.get("value", item.get("dataValue", item.get("val", item.get("currentValue"))))
-            if code == cloud_silent.CODE and code in codes:
+            if code == silent_control.CODE and code in codes:
                 if silent_seen:
                     output.pop(code, None)
                     continue
@@ -509,7 +509,7 @@ def read_dashboard(*, live: bool = False) -> dict[str, Any]:
         if live:
             client.app_heartbeat()
         known_live = live_codes()
-        extra = known_live if live else [code for code in known_live if code == cloud_silent.CODE]
+        extra = known_live if live else [code for code in known_live if code == silent_control.CODE]
         codes = list(dict.fromkeys([CLOUD_REGISTERS[r] for r in DASHBOARD_MAPPING.values()]
                                     + list(optional_codes.values()) + extra))
         values: dict[str, dict[str, Any]] = {}
@@ -565,15 +565,15 @@ def project_dashboard(values: dict[str, dict[str, Any]],
             "quality": row.get("quality", "stale") if stale else row.get("quality", "fresh"),
             "timestamp": row.get("timestamp") if stale else None,
         }
-    request = values.get(cloud_silent.CODE)
+    request = values.get(silent_control.CODE)
     if request:
         try:
-            word = cloud_silent.control_word(request.get("value"))
+            word = silent_control.control_word(request.get("value"))
         except ValueError:
             pass
         else:
             output["silent_request"] = {
-                "value": "Aktiv" if word & cloud_silent.SILENT_BIT else "Nicht Aktiv",
+                "value": silent_control.status_label(word),
                 "raw": word, "unit": "",
                 "quality": request.get("quality", "stale") if stale else "fresh",
                 "timestamp": request.get("timestamp") if stale else None,
@@ -605,7 +605,7 @@ def project_dashboard(values: dict[str, dict[str, Any]],
 
 def read_register(register: int) -> dict[str, Any]:
     from backend.cloud_state import catalog, merge
-    if register == cloud_silent.REGISTER:
+    if register == silent_control.REGISTER:
         from backend.transport_selection import allows
         if not allows("cloud"):
             raise CloudError("Cloud-Verbindung ist nicht aktiv")
@@ -633,9 +633,9 @@ def read_register(register: int) -> dict[str, Any]:
     if not row:
         raise CloudError("Cloud liefert für dieses Register keinen Wert")
     raw = None
-    if code == cloud_silent.CODE:
+    if code == silent_control.CODE:
         try:
-            raw = cloud_silent.control_word(row.get("value"))
+            raw = silent_control.control_word(row.get("value"))
         except ValueError as error:
             raise CloudError(str(error)) from None
     merge({code: row}, source=account)

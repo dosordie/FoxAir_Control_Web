@@ -3,6 +3,8 @@
 These are transport definitions, not implicit write grants or Cloud candidates.
 """
 
+from backend.silent_control import REGISTER as SILENT_REGISTER
+
 LTE_INIT_BLOCKS = tuple(
     (start, 90) for start in (1001, 1091, 1181, 1271, 1361, 1451, 2001, 2091)
 )
@@ -15,6 +17,7 @@ STANDARD_DASHBOARD_BLOCKS = (
     (2072, 1),
     (2077, 1),
     (2115, 1),
+    (SILENT_REGISTER, 1),
 )
 LTE_DASHBOARD_BLOCKS = ((1011, 20), (1158, 1), (2012, 66), (2115, 2))
 DIAGNOSTIC_FIELDS = {
@@ -44,11 +47,15 @@ DASHBOARD_FIELDS = {
     "base_target": 1158,
     "compressor_frequency": 2072,
     "silent": 1030,
+    "silent_request": SILENT_REGISTER,
     "electrical_power": 2054,
     "thermal_power": 2059,
     "cop": 2060,
     "pump_pwm": 2115,
 }
+REQUIRED_DASHBOARD_FIELDS = (
+    DASHBOARD_FIELDS.keys() - DIAGNOSTIC_FIELDS.keys() - {"silent_request"}
+)
 
 # core/at_compensation.py in the reviewed desktop source. The 0 °C point
 # shares MAIN 1235 with the linear offset; CP1-4 is not that point.

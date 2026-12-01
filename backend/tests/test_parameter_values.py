@@ -4,10 +4,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
-from backend.last_values import LastValues
-from backend.parameter_write import encode, write
+from backend.last_values import LastValues, fill_dashboard
+from backend.parameter_write import encode, write, write_silent
 from backend.cloud_write import WriteConflictError, WriteValidationError
 from backend.routes.parameters import blocks, GroupRead, refresh_group
 from backend.settings import Endpoint
@@ -51,8 +51,6 @@ class SharedValuesTests(unittest.TestCase):
         self.assertEqual(self.store.values(), {})
 
     def test_newer_bus_value_replaces_old_cloud_cache_without_claiming_online(self):
-        from backend.last_values import fill_dashboard
-
         old = {**self.row("cloud", 3600), "quality": "stale"}
         new = {**self.row("warmlink_raw"), "quality": "cached"}
         snapshot = {"status": "unavailable", "metrics": {"supply": old}}
@@ -61,6 +59,17 @@ class SharedValuesTests(unittest.TestCase):
         self.assertEqual(result["status"], "unavailable")
         self.assertEqual(result["metrics"]["supply"]["transport"], "warmlink_raw")
         self.assertEqual(result["metrics"]["supply"]["timestamp"], new["timestamp"])
+
+    def test_dashboard_uses_cached_manual_silent_word_separately_from_freigabe(self):
+        self.store.remember({
+            "1016": {**self.row(), "value": "0000000000000010", "unit": ""},
+            "1030": {**self.row(), "value": "Silent-Modus aus", "unit": ""},
+        })
+        with patch("backend.last_values.store", self.store):
+            metrics = fill_dashboard({"metrics": {}})["metrics"]
+        self.assertEqual(metrics["silent"]["value"], "Silent-Modus aus")
+        self.assertEqual(metrics["silent_request"]["value"], "Aktiv")
+        self.assertEqual(metrics["silent_request"]["raw"], 2)
 
     def test_nonfinite_value_does_not_break_telemetry(self):
         self.store.remember({"2046": {**self.row(), "value": float("nan")}})
@@ -192,6 +201,52 @@ class ParameterWriteTests(unittest.TestCase):
         client.write_one.side_effect = TimeoutError()
         self.assertFalse(self.run_write(client)["confirmed"])
         client.write_one.assert_called_once()
+
+    def run_silent(self, client, transport, enabled, expected):
+        provider, opener = {
+            "warmlink_raw": ("warmlink_endpoint", "warmlink.open_warmlink"),
+            "standard_modbus": ("standard_endpoint", "rtu.open_rtu"),
+        }[transport]
+        with (
+            patch(f"backend.settings.{provider}", return_value=Endpoint("test.invalid", 2001)),
+            patch(f"backend.{opener}", side_effect=lambda _: self.bus(client)),
+            patch("backend.transport_selection.allows", return_value=True),
+            patch("backend.parameter_write._last_write", {}),
+            patch("backend.parameter_write.time.sleep"),
+            patch("backend.last_values.remember_words"),
+        ):
+            return write_silent(transport, enabled, expected)
+
+    def test_manual_silent_changes_only_bit_one_on_both_modbus_connections(self):
+        for transport in ("warmlink_raw", "standard_modbus"):
+            for enabled, previous, desired in ((True, 0x8008, 0x800A), (False, 0x800A, 0x8008)):
+                with self.subTest(transport=transport, enabled=enabled):
+                    client = Mock()
+                    client.read_holding.side_effect = [[previous], [desired]]
+                    self.assertTrue(self.run_silent(client, transport, enabled, previous)["confirmed"])
+                    self.assertEqual(client.mock_calls, [
+                        call.read_holding(1016, 1),
+                        call.write_one(1016, desired),
+                        call.read_holding(1016, 1),
+                    ])
+
+    def test_manual_silent_blocks_action_bits_and_changed_baselines(self):
+        for previous, expected in ((1, 1), (4, 4), (8, 0)):
+            with self.subTest(previous=previous, expected=expected):
+                client = Mock()
+                client.read_holding.return_value = [previous]
+                with self.assertRaises(WriteConflictError):
+                    self.run_silent(client, "standard_modbus", True, expected)
+                client.write_one.assert_not_called()
+
+    def test_manual_silent_needs_full_readback_and_never_replays_write(self):
+        for error in (None, TimeoutError()):
+            with self.subTest(error=error):
+                client = Mock()
+                client.read_holding.side_effect = [[8], [2]]
+                client.write_one.side_effect = error
+                self.assertFalse(self.run_silent(client, "warmlink_raw", True, 8)["confirmed"])
+                client.write_one.assert_called_once_with(1016, 10)
 
     def test_timer_parameter_uses_complete_program_barriers(self):
         current = {str(reg): 0 for reg in range(1244, 1250)}

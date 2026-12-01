@@ -87,6 +87,7 @@ class AccessMiddleware:
                 "/api/cloud/write",
                 "/api/cloud/silent",
                 "/api/warmlink/write",
+                "/api/local/silent",
                 "/api/local/display_modbus/scan",
             )
             or path.startswith("/api/timers/")
@@ -129,7 +130,14 @@ class AccessMiddleware:
                 payload = json.loads(body)
                 payload = {
                     k: payload[k]
-                    for k in ("transport", "value", "expected", "code", "values")
+                    for k in (
+                        "transport",
+                        "value",
+                        "expected",
+                        "code",
+                        "values",
+                        "enabled",
+                    )
                     if k in payload
                 }
                 response = json.loads(result)

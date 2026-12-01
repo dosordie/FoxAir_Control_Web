@@ -14,6 +14,7 @@ import threading
 
 from backend.cloud_config import STATE_DIR
 from backend.cloud_mapping_overrides import cloud_register_unit
+from backend import silent_control
 
 
 def installation_key():
@@ -113,6 +114,11 @@ class LastValues:
                 row = json.loads(payload)
                 if row.get("transport") == "cloud" and "unit" in row:
                     row["unit"] = cloud_register_unit(register, row["unit"])
+                if register == silent_control.REGISTER and row.get("transport") == "cloud":
+                    try:
+                        row["raw"] = silent_control.control_word(row.get("value"))
+                    except ValueError:
+                        row["raw"] = None
                 age = (now - datetime.fromisoformat(row["timestamp"])).total_seconds()
                 result[str(register)] = {
                     **row,
@@ -230,6 +236,14 @@ def fill_dashboard(snapshot):
             )
         ):
             snapshot["metrics"][name] = last
+    request = snapshot["metrics"].get("silent_request")
+    if request:
+        word = request.get("raw")
+        snapshot["metrics"]["silent_request"] = (
+            {**request, "value": silent_control.status_label(word)}
+            if word is not None
+            else None
+        )
     selected = values.get("2014")
     target = snapshot["metrics"].get("target")
     if (

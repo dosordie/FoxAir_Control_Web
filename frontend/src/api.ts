@@ -212,7 +212,7 @@ export const api = {
   timerWrite: (kind:string,transport:TransportId,values:Record<string,number>,expected:Record<string,number>) => post<{confirmed:boolean;status:string;values?:Record<string,number>;message?:string}>('/api/timers/'+kind,{transport,values,expected}),
   warmlinkConfig: () => post<WarmlinkConfig>('/api/warmlink/config', {}),
   saveWarmlinkConfig: (config: WarmlinkConfig) => post<WarmlinkConfig>('/api/warmlink/config/save', config),
-  warmlinkWrite: (code:'Power'|'Mode'|'H22'|'R02',value:string,expected:string) => post<CloudWriteResult>('/api/warmlink/write',{code,value,expected}),
+  warmlinkWrite: (code:'Power'|'Mode'|'R02',value:string,expected:string) => post<CloudWriteResult>('/api/warmlink/write',{code,value,expected}),
   pauseTransport: (paused: boolean) => post<{transport:TransportId;revision:number;paused:boolean}>('/api/transport/pause', {paused}),
   activeTransport: () => get<{transport:TransportId;revision:number;paused?:boolean}>('/api/transport'),
   selectTransport: (transport:TransportId) => post<{transport:TransportId;revision:number}>('/api/transport',{transport}),
@@ -247,9 +247,11 @@ export const api = {
     post<{ authenticated: boolean; role: string; username?: string }>('/api/admin/login', { admin_password, username }),
   adminLogout: () =>
     post<{ authenticated: boolean; role: string; username?: string }>('/api/admin/logout', {}),
-  cloudSilent: (enabled: boolean, expected: number) =>
-    post<CloudWriteResult>('/api/cloud/silent', { enabled, expected }),
-  cloudWrite: (code: 'Power' | 'Mode' | 'H22' | 'R02', value: string, expected: string) =>
+  writeSilent: (transport: TransportId, enabled: boolean, expected: number) =>
+    transport === 'cloud'
+      ? post<CloudWriteResult>('/api/cloud/silent', { enabled, expected })
+      : post<CloudWriteResult>('/api/local/silent', { transport, enabled, expected }),
+  cloudWrite: (code: 'Power' | 'Mode' | 'R02', value: string, expected: string) =>
     post<CloudWriteResult>('/api/cloud/write', { code, value, expected }),
   cloudStatus: () => get<CloudConfigStatus>('/api/cloud/config'),
   cloudSave: (admin_password: string, username: string, password: string, device_code: string) =>

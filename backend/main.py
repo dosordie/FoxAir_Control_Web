@@ -20,9 +20,10 @@ from backend.cloud_state import (catalog as full_cloud_catalog, value_rows as cl
 from backend.cloud_read import CloudError, read_dashboard as cloud_dashboard, cached_dashboard, read_register as cloud_read_register, discover_devices, selected_device_status
 from backend.cloud_dialogs import definitions as cloud_dialog_definitions, refresh as refresh_cloud_dialog
 from backend.cloud_write import write_control, write_silent, WriteValidationError, WriteConflictError
+from backend.parameter_write import write_silent as write_modbus_silent
 from backend.web_update import status as web_update_status, request_update as web_request_update
 from backend.register_definitions import (
-    DASHBOARD_FIELDS, DIAGNOSTIC_FIELDS, LTE_DASHBOARD_BLOCKS as LTE_READ_BLOCKS,
+    DASHBOARD_FIELDS, REQUIRED_DASHBOARD_FIELDS, LTE_DASHBOARD_BLOCKS as LTE_READ_BLOCKS,
     STANDARD_DASHBOARD_BLOCKS as READ_BLOCKS,
 )
 from backend.routes.lte import router as lte_router
@@ -341,7 +342,7 @@ def update_request(payload: CloudAdminAction, request: Request):
 
 
 class CloudFirstWrite(BaseModel):
-    code: Literal["Power", "Mode", "H22", "R02"]
+    code: Literal["Power", "Mode", "R02"]
     value: str | StrictInt | StrictFloat
     expected: str | StrictInt | StrictFloat
     admin_password: str = Field(default="", max_length=256)
@@ -373,13 +374,13 @@ def write_cloud_first(payload: CloudFirstWrite, request: Request):
         raise HTTPException(status_code=503, detail=str(exc)) from None
 
 
-class CloudSilentWrite(BaseModel):
+class SilentWrite(BaseModel):
     enabled: StrictBool
     expected: StrictInt = Field(ge=0, le=65535)
 
 
 @app.post("/api/cloud/silent")
-def set_cloud_silent(payload: CloudSilentWrite, request: Request):
+def set_cloud_silent(payload: SilentWrite, request: Request):
     require_admin(request)
     try:
         return write_silent(payload.enabled, payload.expected)
@@ -389,6 +390,23 @@ def set_cloud_silent(payload: CloudSilentWrite, request: Request):
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except CloudError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
+
+
+class ModbusSilentWrite(SilentWrite):
+    transport: Literal["warmlink_raw", "standard_modbus"]
+
+
+@app.post("/api/local/silent")
+def set_modbus_silent(payload: ModbusSilentWrite, request: Request):
+    require_admin(request)
+    try:
+        return write_modbus_silent(payload.transport, payload.enabled, payload.expected)
+    except WriteConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    except WriteValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except (OSError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail="Silent-Zustand über Modbus nicht lesbar: " + str(exc)) from None
 
 
 class TimerWrite(BaseModel):
@@ -576,8 +594,8 @@ def dashboard(transport: str = "cloud", live: bool = False, passive: bool = Fals
         from backend.bus_connection import observed_metrics, status as connection_status
         metrics = observed_metrics(DASHBOARD_FIELDS, warmlink_endpoint())
         snapshot['metrics'].update(metrics)
-        fresh = sum(item['quality'] == 'observed' for key, item in metrics.items() if key not in DIAGNOSTIC_FIELDS)
-        snapshot['status'] = 'online' if fresh == len(DASHBOARD_FIELDS) - len(DIAGNOSTIC_FIELDS) else ('partial' if fresh else 'unavailable')
+        fresh = sum(item['quality'] == 'observed' for key, item in metrics.items() if key in REQUIRED_DASHBOARD_FIELDS)
+        snapshot['status'] = 'online' if fresh == len(REQUIRED_DASHBOARD_FIELDS) else ('partial' if fresh else 'unavailable')
         snapshot['error'] = connection_status()['error']
         return fill_dashboard(snapshot)  # No socket creation or active read in this path.
     if transport == "cloud":
@@ -585,8 +603,8 @@ def dashboard(transport: str = "cloud", live: bool = False, passive: bool = Fals
             metrics = cloud_dashboard(live=live)
             for key, item in metrics.items():
                 snapshot["metrics"][key] = {**item, "timestamp": item.get("timestamp") or snapshot["timestamp"]} if item else None
-            count = sum(metrics.get(key) is not None for key in DASHBOARD_FIELDS if key not in DIAGNOSTIC_FIELDS)
-            snapshot["status"] = "online" if count == len(DASHBOARD_FIELDS) - len(DIAGNOSTIC_FIELDS) else ("partial" if count else "unavailable")
+            count = sum(metrics.get(key) is not None for key in REQUIRED_DASHBOARD_FIELDS)
+            snapshot["status"] = "online" if count == len(REQUIRED_DASHBOARD_FIELDS) else ("partial" if count else "unavailable")
             if not count:
                 snapshot["error"] = "Keine unterstützten Cloud-Werte zurückgegeben"
             # First successful dashboard read starts a background full catalog
@@ -600,7 +618,7 @@ def dashboard(transport: str = "cloud", live: bool = False, passive: bool = Fals
             # Never synthesize a live online state from cached values. The
             # original timestamps and explicit stale quality are preserved.
             for key, item in cached_dashboard().items():
-                if (key in snapshot["metrics"] or key == "silent_request") and item:
+                if key in snapshot["metrics"] and item:
                     snapshot["metrics"][key] = item
             snapshot["error"] = str(exc) + " · letzte bekannte Werte (veraltet)"
             snapshot["status"] = "unavailable"

@@ -48,6 +48,42 @@ class SessionPermissionsTests(unittest.TestCase):
             self.assertEqual(result.status_code, 403)
             write.assert_not_called()
 
+    def test_modbus_silent_requires_admin_and_rejects_display_transport(self):
+        payload = {"transport": "standard_modbus", "enabled": True, "expected": 8}
+        headers = {"x-foxair-admin": "1"}
+        with patch("backend.main.write_modbus_silent", return_value={"confirmed": True}) as write:
+            response = self.client.post("/api/local/silent", json=payload, headers=headers)
+            self.assertEqual(response.status_code, 403)
+            write.assert_not_called()
+            self.client.post("/api/admin/login", json={"admin_password": "secure-password-for-tests"})
+            response = self.client.post(
+                "/api/local/silent", json={**payload, "transport": "display_modbus"}, headers=headers
+            )
+            self.assertEqual(response.status_code, 422)
+            write.assert_not_called()
+            response = self.client.post("/api/local/silent", json=payload, headers=headers)
+            self.assertEqual(response.status_code, 200)
+            write.assert_called_once_with("standard_modbus", True, 8)
+
+    def test_silent_freigabe_is_changed_through_parameters_only(self):
+        self.client.post("/api/admin/login", json={"admin_password": "secure-password-for-tests"})
+        headers = {"x-foxair-admin": "1"}
+        payload = {"value": "1", "expected": "0"}
+        for path in ("/api/cloud/write", "/api/warmlink/write"):
+            result = self.client.post(path, json={**payload, "code": "H22"}, headers=headers)
+            self.assertEqual(result.status_code, 422)
+        with patch("backend.parameter_write.write", return_value={"confirmed": True}) as write:
+            result = self.client.post(
+                "/api/parameters/1030/write",
+                json={**payload, "transport": "standard_modbus", "expected_transport": "standard_modbus"},
+                headers=headers,
+            )
+            self.assertEqual(result.status_code, 200)
+            write.assert_called_once_with(
+                1030, "standard_modbus", "1", "0",
+                expected_transport="standard_modbus", curve_edit=False,
+            )
+
     def test_cookie_auth_requires_header_and_logout_revokes_it(self):
         login = self.client.post("/api/admin/login", json={
             "admin_password": "secure-password-for-tests",
