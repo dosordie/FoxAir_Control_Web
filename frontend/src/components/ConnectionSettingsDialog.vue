@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import BusLinkFields from './BusLinkFields.vue'
 import LocalBusSettings from './LocalBusSettings.vue'
-import { nextTick, ref, toRef, watch } from 'vue'
+import { computed, nextTick, ref, toRef, watch } from 'vue'
 import { Cloud, Search, RefreshCw } from 'lucide-vue-next'
 import type { CloudValues, ConnectionState, TransportId } from '../api'
 import { useConnectionSettings } from '../composables/useConnectionSettings'
@@ -34,8 +34,8 @@ const {
   cloudUsername,
   cloudPassword,
   cloudDeviceCode,
+  cloudLoginReady,
   accountLoading,
-  accountLoaded,
   cloudSaving,
   cloudDiscovering,
   cloudScanLoading,
@@ -58,6 +58,15 @@ const {
   toRef(props, 'secure'),
   (transport) => emit('connectionsChanged', transport),
   () => emit('refreshCloud'),
+)
+const cloudFormDisabled = computed(
+  () =>
+    !props.admin ||
+    !props.secure ||
+    !cloudStatus.value?.admin_enabled ||
+    accountLoading.value ||
+    cloudSaving.value ||
+    cloudDiscovering.value,
 )
 </script>
 <template>
@@ -94,10 +103,9 @@ const {
           <Cloud :size="24" />
         </div>
         <p>
-          Cloud:
-          <strong>{{ cloudStatus?.configured ? 'eingerichtet' : 'nicht vollständig' }}</strong> ·
-          Benutzer {{ cloudStatus?.username_configured ? 'vorhanden' : 'fehlt' }} · Gerätekennung
-          {{ cloudStatus?.device_configured ? 'vorhanden' : 'fehlt' }}
+          {{
+            cloudStatus?.configured ? 'Cloud ist eingerichtet.' : 'Verbinde dein WarmLink-Konto.'
+          }}
         </p>
         <p v-if="!cloudStatus?.admin_enabled" class="read-error">
           Web-Administration lokal einrichten: <code>python3 scripts/setup_web_admin.py</code>
@@ -138,28 +146,23 @@ const {
         </div>
         <form class="cloud-form" @submit.prevent="saveCloudSettings">
           <button
+            v-if="cloudStatus?.configured"
             type="button"
             class="outlined-action account-load"
-            :disabled="accountLoading || !cloudStatus?.admin_enabled || !secure || !admin"
+            :disabled="cloudFormDisabled"
             @click="loadStoredAccount"
           >
             <ShieldCheck :size="17" />
-            {{
-              accountLoading ? 'Prüfe Adminzugang …' : 'Aktuelle E-Mail und Gerätekennung anzeigen'
-            }}
+            Gespeichertes Konto laden
           </button>
-          <p v-if="accountLoaded" class="success-text">
-            Gespeicherter Benutzer und deviceCode wurden in die beiden Felder unten übernommen. Das
-            Cloud-Passwort bleibt verborgen.
-          </p>
           <label class="field-label" for="cloud-username">WarmLink-Benutzername</label>
           <input
             id="cloud-username"
             class="settings-input"
             v-model="cloudUsername"
             autocomplete="off"
-            placeholder="Leer = bisherigen Benutzer behalten"
-            :disabled="!secure"
+            maxlength="160"
+            :disabled="cloudFormDisabled"
           />
           <label class="field-label" for="cloud-password">Cloud-Passwort</label>
           <input
@@ -168,34 +171,20 @@ const {
             v-model="cloudPassword"
             type="password"
             autocomplete="new-password"
-            placeholder="Leer = bisheriges Passwort behalten"
-            :disabled="!secure"
+            maxlength="256"
+            :placeholder="
+              cloudStatus?.password_configured ? 'Leer = gespeichertes Passwort behalten' : ''
+            "
+            :disabled="cloudFormDisabled"
           />
-          <label class="field-label" for="cloud-device">Gerätekennung (deviceCode)</label>
-          <input
-            id="cloud-device"
-            class="settings-input"
-            v-model="cloudDeviceCode"
-            placeholder="Leer = bisherige Kennung behalten"
-            :disabled="!secure"
-          />
-          <button
-            class="main-action"
-            type="submit"
-            :disabled="cloudSaving || !cloudStatus?.admin_enabled || !secure || !admin"
-          >
-            {{ cloudSaving ? 'Speichert …' : 'Cloud-Einstellungen speichern' }}
-          </button>
-        </form>
-        <div class="cloud-discovery">
           <button
             class="outlined-action"
             type="button"
-            :disabled="cloudDiscovering || !cloudStatus?.admin_enabled || !secure || !admin"
+            :disabled="cloudFormDisabled || !cloudLoginReady"
             @click="discoverCloudDevices"
           >
             <Search :size="17" />
-            {{ cloudDiscovering ? 'Suche läuft …' : 'Cloud-Geräte und Informationen abrufen' }}
+            {{ cloudDiscovering ? 'Suche läuft …' : 'Cloud-Geräte suchen' }}
           </button>
           <div v-if="cloudDevices.length" class="device-list">
             <button
@@ -203,6 +192,8 @@ const {
               :key="device.deviceCode"
               type="button"
               class="device-card"
+              :aria-pressed="cloudDeviceCode === device.deviceCode"
+              :disabled="cloudFormDisabled"
               @click="cloudDeviceCode = device.deviceCode"
             >
               <strong>{{ device.deviceNickName || device.deviceName || 'PHNIX-Gerät' }}</strong>
@@ -216,15 +207,36 @@ const {
                 {{ device.dtuSignalIntensity ?? '—' }}</span
               >
               <span v-if="device.houseName">Haus: {{ device.houseName }}</span>
-              <small>Auswählen</small>
+              <span v-if="cloudDevices.length > 1">Gerätekennung: {{ device.deviceCode }}</span>
+              <small>{{
+                cloudDeviceCode === device.deviceCode ? 'Ausgewählt' : 'Auswählen'
+              }}</small>
             </button>
           </div>
-        </div>
+          <details>
+            <summary>Gerätekennung manuell eingeben</summary>
+            <label class="field-label" for="cloud-device">Gerätekennung</label>
+            <input
+              id="cloud-device"
+              class="settings-input"
+              v-model.trim="cloudDeviceCode"
+              maxlength="128"
+              :disabled="cloudFormDisabled"
+            />
+          </details>
+          <button
+            class="main-action"
+            type="submit"
+            :disabled="cloudFormDisabled || !cloudLoginReady || !cloudDeviceCode"
+          >
+            {{ cloudSaving ? 'Speichert …' : 'Cloud-Einstellungen speichern' }}
+          </button>
+        </form>
         <div class="cloud-discovery">
           <button
             type="button"
             class="outlined-action"
-            :disabled="cloudStatusLoading || !cloudStatus?.admin_enabled || !secure || !admin"
+            :disabled="cloudStatusLoading || !cloudStatus?.configured || !secure || !admin"
             @click="queryCloudDeviceStatus"
           >
             <Activity :size="17" />

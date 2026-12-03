@@ -151,6 +151,49 @@ class CloudAdminTests(unittest.TestCase):
             self.assertEqual(good.status_code, 200)
             self.assertEqual(good.json()["items"][0]["deviceNickName"], "WP")
 
+    def test_setup_finds_devices_before_saving_a_device_code(self):
+        requests = []
+
+        def cloud_response(_client, endpoint, payload, **_kwargs):
+            requests.append(endpoint)
+            if endpoint == "app/user/login":
+                self.assertEqual(payload["userName"], "new-account")
+                return {"success": True, "objectResult": {"x-token": "test-token"}}
+            if endpoint == "app/device/deviceList":
+                return {"success": True, "objectResult": [
+                    {"deviceCode": "unit-one", "deviceNickName": "WP 1"},
+                    {"deviceCode": "unit-two", "deviceNickName": "WP 2"},
+                ]}
+            return {"success": True, "objectResult": []}
+
+        payload = {
+            "admin_password": "A-strong-admin-password!",
+            "username": " new-account ",
+            "password": "test-private-password",
+        }
+        with patch("backend.cloud_read.CloudReader._post", autospec=True, side_effect=cloud_response):
+            result = self.https.post("/api/cloud/devices", json=payload)
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual([row["deviceCode"] for row in result.json()["items"]], ["unit-one", "unit-two"])
+        self.assertEqual(requests.count("app/user/login"), 1)
+        self.assertNotIn(payload["password"], result.text)
+        self.assertFalse(self.cloud_path.exists())
+
+        result = self.https.post("/api/cloud/config", json={**payload, "device_code": "unit-two"})
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(cloud_config.credentials(), ("new-account", "test-private-password", "unit-two"))
+
+    def test_new_cloud_account_cannot_inherit_old_credentials(self):
+        cloud_config.save_cloud("old-user", "old-password", "old-device")
+        payload = {"admin_password": "A-strong-admin-password!", "username": "new-user"}
+        with patch("backend.cloud_read.CloudReader.login") as login:
+            response = self.https.post("/api/cloud/devices", json=payload)
+            self.assertEqual(response.status_code, 422)
+            login.assert_not_called()
+        response = self.https.post("/api/cloud/config", json={**payload, "password": "new-password"})
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(cloud_config.credentials(), ("old-user", "old-password", "old-device"))
+
 
 class RegisterGroupTests(unittest.TestCase):
     def test_groups_and_filter(self):

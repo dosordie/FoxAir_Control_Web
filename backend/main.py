@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
-from pydantic import StrictBool, BaseModel, Field, StrictInt, StrictFloat
+from pydantic import StrictBool, BaseModel, Field, SecretStr, StrictInt, StrictFloat
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -139,6 +139,11 @@ class CloudAdminAction(BaseModel):
     admin_password: str = Field(default="", max_length=256)
 
 
+class CloudDeviceDiscovery(CloudAdminAction):
+    username: str = ""
+    password: SecretStr = SecretStr("")
+
+
 class AdminLogin(BaseModel):
     username: str = Field(default="admin", min_length=1, max_length=64)
     admin_password: str = Field(min_length=1, max_length=256)
@@ -252,9 +257,14 @@ def admin_logout(request: Request, response: Response):
 def cloud_config_update(payload: CloudConfigUpdate, request: Request):
     require_admin(request, payload.admin_password)
     existing_username, existing_password, existing_device = credentials()
+    username = payload.username.strip() or existing_username
+    same_account = username == existing_username
     try:
-        save_cloud(payload.username or existing_username, payload.password or existing_password,
-                   payload.device_code or existing_device)
+        save_cloud(
+            username,
+            payload.password or (existing_password if same_account else ""),
+            payload.device_code.strip() or (existing_device if same_account else ""),
+        )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except OSError:
@@ -291,12 +301,15 @@ def scan_cloud_catalog(payload: CloudAdminAction, request: Request):
 
 
 @app.post("/api/cloud/devices")
-def cloud_devices(payload: CloudAdminAction, request: Request):
+def cloud_devices(payload: CloudDeviceDiscovery, request: Request, response: Response):
     require_admin(request, payload.admin_password)
     try:
-        devices = discover_devices()
+        devices = discover_devices(payload.username, payload.password.get_secret_value())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
     except CloudError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from None
+    response.headers["Cache-Control"] = "no-store"
     return {"items": devices, "count": len(devices)}
 
 

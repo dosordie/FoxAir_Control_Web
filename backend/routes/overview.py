@@ -19,6 +19,7 @@ OPTIONS = (
         "thermal_power",
         "cop",
         "compressor_frequency",
+        "pump_pwm",
         "timer_m1",
         "last_defrost",
     }

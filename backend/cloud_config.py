@@ -76,17 +76,19 @@ def cloud_status() -> dict[str, Any]:
     }
 
 
-def _validate_account(username: str, password: str, device: str) -> None:
+def validate_cloud_login(username: str, password: str) -> None:
     if not (1 <= len(username) <= 160) or any(x in username for x in ("\r", "\n", "\x00")):
         raise ValueError("Ungültiger Benutzername")
     if not (1 <= len(password) <= 256) or any(x in password for x in ("\r", "\n", "\x00")):
         raise ValueError("Ungültiges Passwort")
-    if not re.fullmatch(r"[a-zA-Z0-9_-]{3,128}", device):
-        raise ValueError("Ungültige Gerätekennung")
 
 
 def save_cloud(username: str, password: str, device: str) -> None:
-    _validate_account(username, password, device)
+    validate_cloud_login(username, password)
+    if not device:
+        raise ValueError("Bitte ein Cloud-Gerät auswählen oder die Gerätekennung eingeben")
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{3,128}", device):
+        raise ValueError("Ungültige Gerätekennung")
     _atomic_json(CLOUD_FILE, dict(zip(FIELDS, (username, password, device))))
 
 
