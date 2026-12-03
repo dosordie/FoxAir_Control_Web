@@ -1,4 +1,4 @@
-import { onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
 import { api } from '../api'
 import type { CloudConfigStatus, CloudDevice, TransportId, WarmlinkConfig } from '../api'
 
@@ -14,8 +14,16 @@ export function useConnectionSettings(
   const cloudUsername = ref(''),
     cloudPassword = ref(''),
     cloudDeviceCode = ref('')
-  const accountLoading = ref(false),
-    accountLoaded = ref(false)
+  const storedUsername = ref('')
+  const effectiveUsername = computed(() => cloudUsername.value.trim() || storedUsername.value)
+  const cloudLoginReady = computed(
+    () =>
+      !!effectiveUsername.value &&
+      (!!cloudPassword.value ||
+        (effectiveUsername.value === storedUsername.value &&
+          !!cloudStatus.value?.password_configured)),
+  )
+  const accountLoading = ref(false)
   const cloudSaving = ref(false),
     cloudDiscovering = ref(false),
     cloudScanLoading = ref(false)
@@ -41,13 +49,23 @@ export function useConnectionSettings(
   let epoch = 0
   let disposed = false
 
+  watch(
+    effectiveUsername,
+    () => {
+      cloudDeviceCode.value = ''
+      cloudDevices.value = []
+      cloudMessage.value = ''
+    },
+    { flush: 'sync' },
+  )
+
   function clearPrivateFields() {
+    storedUsername.value = ''
     cloudUsername.value = ''
     cloudPassword.value = ''
     cloudDeviceCode.value = ''
     cloudDevices.value = []
     selectedCloudStatus.value = {}
-    accountLoaded.value = false
     lteConfig.value = {
       medium: 'tcp',
       serial_device: '',
@@ -109,10 +127,9 @@ export function useConnectionSettings(
       async (current) => {
         const result = await api.cloudAccount('')
         if (!current()) return
+        storedUsername.value = result.username
         cloudUsername.value = result.username
         cloudDeviceCode.value = result.device_code
-        accountLoaded.value = true
-        cloudMessage.value = 'Aktuelle Cloud-E-Mail und Gerätekennung geladen.'
       },
     )
   }
@@ -141,15 +158,14 @@ export function useConnectionSettings(
       'Einstellungen konnten nicht gespeichert werden.',
       async (current) => {
         cloudMessage.value = ''
-        const result = await api.cloudSave(
-          '',
-          cloudUsername.value,
-          cloudPassword.value,
-          cloudDeviceCode.value,
-        )
+        const username = effectiveUsername.value
+        if (!cloudLoginReady.value || !cloudDeviceCode.value.trim()) return
+        const result = await api.cloudSave('', username, cloudPassword.value, cloudDeviceCode.value)
         if (!current()) return
         cloudStatus.value = result
+        storedUsername.value = username
         cloudPassword.value = ''
+        selectedCloudStatus.value = {}
         onSaved('cloud')
         cloudMessage.value =
           'Cloud-Einstellungen gespeichert. Verbindungsdaten werden nur auf dem Server abgelegt.'
@@ -163,12 +179,24 @@ export function useConnectionSettings(
       'Geräteabfrage fehlgeschlagen',
       async (current) => {
         cloudMessage.value = ''
-        const result = await api.cloudDevices('')
-        if (!current()) return
+        if (!cloudLoginReady.value) return
+        const username = effectiveUsername.value
+        const password = cloudPassword.value
+        cloudDevices.value = []
+        const result = await api.cloudDevices(username, password)
+        if (!current() || username !== effectiveUsername.value || password !== cloudPassword.value)
+          return
         cloudDevices.value = result.items
-        cloudMessage.value = result.count
-          ? result.count + ' Cloud-Geräte gefunden.'
-          : 'Keine Geräte gefunden.'
+        if (result.items.length === 1) {
+          cloudDeviceCode.value = result.items[0].deviceCode
+          cloudMessage.value = 'Ein Gerät gefunden und ausgewählt.'
+        } else if (result.items.length > 1) {
+          if (!result.items.some((device) => device.deviceCode === cloudDeviceCode.value))
+            cloudDeviceCode.value = ''
+          cloudMessage.value = `${result.items.length} Geräte gefunden. Wähle deine Wärmepumpe aus.`
+        } else {
+          cloudMessage.value = 'Keine Geräte in diesem WarmLink-Konto gefunden.'
+        }
       },
     )
   }
@@ -219,8 +247,8 @@ export function useConnectionSettings(
     cloudUsername,
     cloudPassword,
     cloudDeviceCode,
+    cloudLoginReady,
     accountLoading,
-    accountLoaded,
     cloudSaving,
     cloudDiscovering,
     cloudScanLoading,

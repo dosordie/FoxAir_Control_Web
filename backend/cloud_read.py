@@ -13,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from backend.cloud_config import credentials
+from backend.cloud_config import credentials, validate_cloud_login
 import urllib.error
 import urllib.request
 from typing import Any
@@ -660,10 +660,19 @@ def read_register(register: int) -> dict[str, Any]:
     }
 
 
-def discover_devices() -> list[dict[str, Any]]:
+def discover_devices(username: str = "", password: str = "") -> list[dict[str, Any]]:
     from backend.device_name import remember_name
     with _cloud_lock:
         account = credentials()
+        username = username.strip() or account[0]
+        if not password and username == account[0]:
+            password = account[1]
+        validate_cloud_login(username, password)
+        if not all(account) or (username, password) != account[:2]:
+            # Setup does not need a device code or change the live Cloud client.
+            client = CloudReader(username, password, "")
+            client.login()
+            return client.devices()
         rows = _reader().devices()
         remember_name(next((row for row in rows if row.get("deviceCode") == account[2]), {}), account)
         return rows

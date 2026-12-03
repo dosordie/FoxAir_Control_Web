@@ -256,8 +256,8 @@ export const api = {
   cloudStatus: () => get<CloudConfigStatus>('/api/cloud/config'),
   cloudSave: (admin_password: string, username: string, password: string, device_code: string) =>
     post<CloudConfigStatus>('/api/cloud/config', { admin_password, username, password, device_code }),
-  cloudDevices: (admin_password: string) =>
-    post<{ items: CloudDevice[]; count: number }>('/api/cloud/devices', { admin_password }),
+  cloudDevices: (username: string, password: string) =>
+    post<{ items: CloudDevice[]; count: number }>('/api/cloud/devices', { username, password }),
   cloudDeviceStatus: (admin_password: string) =>
     post<{ status: Record<string, string | number | boolean | null> }>('/api/cloud/device-status', { admin_password }),
   cloudAccount: (admin_password: string) =>
