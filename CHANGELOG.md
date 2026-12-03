@@ -1,5 +1,10 @@
 # Änderungen
 
+## v0.1.19
+
+- **UP (%)** ist als eigene Kachel für den oberen Bereich und für **Auf einen Blick** auswählbar. Sie zeigt die aktuelle Pumpenansteuerung aus Register 2115, denselben Wert wie die Durchfluss-Kombikachel.
+- Bei der Cloud-Ersteinrichtung lassen sich Geräte mit WarmLink-Benutzername und Passwort suchen. Ein einzelnes Gerät wird vorausgewählt, mehrere Geräte stehen zur Auswahl. Die Gerätekennung lässt sich bei Bedarf auch manuell eingeben.
+
 ## v0.1.18
 
 - Der manuelle Ruhemodus funktioniert über LTE- und Standard-Modbus wie über die Cloud. Der Schalter ändert Bit 1 in Register 1016, erhält die übrigen Bits und bestätigt die Änderung per Rücklesung.
