@@ -6,6 +6,7 @@ import {
 export const overviewFields = {
   last_defrost: { label: 'Letztes Abtauen', icon: Snowflake, unit: '' },
   timer_m1: { label: 'Last Timer', icon: Gauge, unit: 'kW' },
+  pump_pwm: { label: 'UP (%)', icon: Gauge, unit: '%' },
   pump_feedback: { label: 'Umwälzpumpe · Rückmeldung', icon: Gauge, unit: '%' },
   flow: { label: 'Durchfluss', icon: Waves, unit: 'm³/h' },
   tank: { label: 'Warmwasser', icon: Thermometer, unit: '°C' },

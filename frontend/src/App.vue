@@ -307,6 +307,7 @@ const pumpPwm = computed(() => {
   const value = row == null ? NaN : Number(row.value)
   return Number.isFinite(value) && value >= 0 && value <= 100 ? row : null
 })
+const overviewMetrics = computed(() => ({ ...snapshot.value?.metrics, pump_pwm: pumpPwm.value }))
 function readingHint(key: string) {
   const hints: Record<string,string> = {flow:'Volumenstrom des Heizwassers. Die Pumpen-PWM zeigt die gemeldete Ansteuerung aus Register 2115; bei ausgeschalteter Pumpe kann der Registerwert trotzdem 100 % sein.',tank:'Temperatur im Warmwasserspeicher.',outdoor:'Gemessene Außentemperatur.',return:'Eintritt des Heizwassers in die Wärmepumpe (Rücklauf).',supply:'Austritt des erwärmten Heizwassers aus der Wärmepumpe (Vorlauf).'}
   return hints[key] || ''
@@ -335,7 +336,7 @@ const readings = computed(() => {
       compactText: true, text: lastDefrost.value }]
     if (field === 'timer_m1') return [{ key, ...overviewFields[field], stale: m1Limit.value?.stale === true,
       compactText: false, text: m1Limit.value?.max_kw?.toLocaleString('de-DE', { maximumFractionDigits: 1 }) ?? '—' }]
-    const row = field === 'spread' ? null : snapshot.value?.metrics[field]
+    const row = field === 'spread' ? null : overviewMetrics.value[field]
     const stale = field === 'spread'
       ? snapshot.value?.metrics.return?.quality === 'stale' || snapshot.value?.metrics.supply?.quality === 'stale'
       : row?.quality === 'stale'
@@ -690,7 +691,7 @@ onBeforeUnmount(() => {
                       <small v-if="m1InWindow" title="Berechnet mit der Ortszeit des Browsers">Im Zeitfenster</small>
                     </div>
                   </div>
-                  <PowerSummary v-else :metrics="snapshot?.metrics" :selection="[key]" :gira="giraItems" :spread="waterSpread" />
+                  <PowerSummary v-else :metrics="overviewMetrics" :selection="[key]" :gira="giraItems" :spread="waterSpread" />
                 </template>
               </div>
               <p class="section-hint">Neue Messwerte erscheinen automatisch. Schreibfunktionen hängen von Verbindung und Benutzerrechten ab.</p>

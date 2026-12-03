@@ -167,7 +167,7 @@ class LocalOverviewTests(TestCase):
                 **profiles, "mobile_columns": 3, "desktop_columns": 8,
             })
 
-    def test_pump_feedback_is_available_in_both_dashboard_areas(self):
+    def test_pump_pwm_and_feedback_are_available_in_both_dashboard_areas(self):
         with (
             TemporaryDirectory() as folder,
             patch.object(cloud_config, "STATE_DIR", Path(folder)),
@@ -176,12 +176,16 @@ class LocalOverviewTests(TestCase):
 
             profiles = {
                 **overview.settings(),
-                "desktop": ["pump_feedback"],
-                "mobile_glance": ["pump_feedback"],
+                **{
+                    profile: ["pump_pwm", "pump_feedback"]
+                    for profile in ("mobile", "desktop", "mobile_glance", "desktop_glance")
+                },
             }
             overview.validate_profiles(profiles)
             cloud_config._atomic_json(overview.config_path(), profiles)
-            self.assertIn((2116, 1), overview.standard_ranges(STANDARD_DASHBOARD_BLOCKS))
+            standard = overview.standard_ranges(STANDARD_DASHBOARD_BLOCKS)
+            self.assertIn((2115, 1), standard)
+            self.assertIn((2116, 1), standard)
             self.assertIn((2115, 2), LTE_DASHBOARD_BLOCKS)
 
     def test_history_buffers_deduplicates_flushes_and_expires(self):

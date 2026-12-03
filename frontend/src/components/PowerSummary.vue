@@ -6,7 +6,7 @@ import { formatGiraValue } from '../giraValues'
 import { overviewFields, type OverviewField } from '../overview'
 
 const props = defineProps<{
-  metrics?: Dashboard['metrics']
+  metrics?: Partial<Dashboard['metrics']>
   selection: string[]
   gira: GiraItem[]
   spread: number | null
