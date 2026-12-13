@@ -32,6 +32,7 @@ export type Register = {
   unit: string
   type: string
   mode: string
+  read_transport?: TransportId | null
   write_available: boolean
   value_map: Record<string,string>
   bit_map?: Record<string,string>

@@ -10,7 +10,7 @@ from pydantic import StrictBool, BaseModel, Field, SecretStr, StrictInt, StrictF
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend.catalog import format_raw, load_registers, search_registers, group_counts
+from backend.catalog import format_raw, load_registers, search_registers, group_counts, register_read_transport
 from backend.cloud_config import (cloud_status, credentials, save_cloud, require_admin,
     check_admin_password, ensure_secure_origin, is_admin_session)
 from backend.admin_session import login as create_admin_session, logout as revoke_admin_session, session_cookie_name
@@ -538,6 +538,9 @@ def registers(query: str = "", group: str = Query("", max_length=18),
 @app.get("/api/registers/{register}/read")
 def register_read(register: int, transport: str = "cloud"):
     require_transport(transport)
+    entry = load_registers().get(str(register))
+    if entry and (required := register_read_transport(entry)) and transport != required:
+        raise HTTPException(status_code=422, detail="Dieser Diagnosewert ist über Modbus Standard erreichbar")
     if transport == "cloud":
         try:
             result = cloud_read_register(register)
@@ -556,8 +559,6 @@ def register_read(register: int, transport: str = "cloud"):
     endpoint = warmlink_endpoint() if transport == "warmlink_raw" else standard_endpoint()
     if endpoint is None:
         raise HTTPException(status_code=503, detail="Modbus-Anschluss noch nicht konfiguriert")
-    definitions = load_registers()
-    entry = definitions.get(str(register))
     if entry is None:
         raise HTTPException(status_code=404, detail="Register nicht im Quellkatalog")
     if str(entry.get("mode") or "read").lower() in ("write", "w"):

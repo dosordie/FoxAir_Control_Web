@@ -24,7 +24,7 @@ export function useRegisterCatalog(
   const registerGroups = ref<{ group: string; count: number }[]>([])
   const orderedGroups = computed(() =>
     registerGroups.value
-      .filter((entry) => !['DIAG', 'ENG'].includes(entry.group.toUpperCase()))
+      .filter((entry) => entry.group.toUpperCase() !== 'ENG')
       .sort(
         (a, b) => groupRank(a.group) - groupRank(b.group) || a.group.localeCompare(b.group, 'de'),
       ),
@@ -47,6 +47,7 @@ export function useRegisterCatalog(
       catalogSize.value = result.catalog_size
       if (
         selectedGroup.value &&
+        selectedGroup.value !== 'DIAG' &&
         registers.value.length &&
         ['cloud', 'warmlink_raw', 'standard_modbus', 'display_modbus'].includes(source)
       ) {

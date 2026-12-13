@@ -1,5 +1,10 @@
 # Änderungen
 
+## v0.1.20
+
+- Die Einstellungen für den elektrischen Heizstab haben einheitliche deutsche Namen und kurze Erklärungen zur Wartezeit.
+- Die Diagnose liefert mehr Hinweise zum Betrieb der Wärmepumpe, etwa zur Abtauung oder zu fehlenden Messwerten.
+
 ## v0.1.19
 
 - **UP (%)** ist als eigene Kachel für den oberen Bereich und für **Auf einen Blick** auswählbar. Sie zeigt die aktuelle Pumpenansteuerung aus Register 2115, denselben Wert wie die Durchfluss-Kombikachel.

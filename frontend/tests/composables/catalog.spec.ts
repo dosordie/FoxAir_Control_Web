@@ -47,10 +47,22 @@ it('orders the main groups and refreshes the selected visible group', async () =
   vi.mocked(api.refreshParameters).mockResolvedValue({values:{'1105':{register:1105,raw:25,value:2.5,unit:'°C',transport:'warmlink_raw',timestamp:'2026-11-17T08:00:00Z',quality:'cached'}},updated:1,status:'updated'})
   const state=mount()
   await Promise.resolve(); await nextTick()
-  expect(state.orderedGroups.value.map(item=>item.group)).toEqual(['A','H','D','C','SG','T'])
+  expect(state.orderedGroups.value.map(item=>item.group)).toEqual(['A','H','D','C','SG','T','DIAG'])
   state.selectedGroup.value='D'
   await nextTick()
   await state.loadRegisters()
   expect(api.refreshParameters).toHaveBeenLastCalledWith('warmlink_raw',[1105])
   expect(state.registers.value[0].last?.value).toBe(2.5)
+})
+
+it('lists diagnostics without refreshing them automatically', async () => {
+  vi.mocked(api.refreshParameters).mockClear()
+  const diagnostic: Register = {...row, register:6020, group:'DIAG', read_transport:'standard_modbus'}
+  vi.mocked(api.registers).mockResolvedValue({items:[diagnostic],catalog_size:896})
+  const state=mount()
+  state.selectedGroup.value='DIAG'
+  await nextTick()
+  await state.loadRegisters()
+  expect(state.registers.value).toEqual([{...diagnostic,cloud:null}])
+  expect(api.refreshParameters).not.toHaveBeenCalled()
 })

@@ -784,7 +784,8 @@ onBeforeUnmount(() => {
               <h3 class="parameter-description-title">Beschreibung & Hinweise</h3>
               <p class="description parameter-description">{{ selectedRegister.description || 'Keine zusätzliche Beschreibung vorhanden.' }}</p>
               <p v-if="readError" class="read-error">{{ readError }}</p>
-              <button class="main-action" :disabled="reading || !selectedTransportInfo?.read_supported" @click="readRegister"><RefreshCw :size="18" :class="{ spinning: reading }" />{{ reading ? 'Wert wird gelesen …' : 'Register jetzt lesen' }}</button>
+              <p v-if="selectedRegister.read_transport && selectedTransport !== selectedRegister.read_transport" class="section-hint">Wähle Modbus Standard, um diesen Diagnosewert zu lesen.</p>
+              <button class="main-action" :disabled="reading || !selectedTransportInfo?.read_supported || (selectedRegister.read_transport != null && selectedTransport !== selectedRegister.read_transport)" @click="readRegister"><RefreshCw :size="18" :class="{ spinning: reading }" />{{ reading ? 'Wert wird gelesen …' : 'Register jetzt lesen' }}</button>
               <ParameterEditor v-if="selectedTransport!=='display_modbus'" :key="selectedTransport+':'+selectedRegister.register" :register="selectedRegister" :transport="selectedTransport" :admin="canOperate && browserOnline" :value="currentRegisterValue(selectedRegister.register)" @updated="readRegister" @read="currentValue=$event" />
             </template>
             <div v-else class="empty-detail"><SlidersHorizontal :size="35" /><h2>{{ cloudView ? 'Cloud-Code auswählen' : 'Parameter auswählen' }}</h2><p>Vorhandene Werte sind in der Liste sichtbar. Für Details einen Eintrag öffnen.</p></div>
