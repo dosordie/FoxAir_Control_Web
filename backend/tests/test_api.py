@@ -61,6 +61,49 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(any(row["code"] == "D14" for row in response.json()["items"]))
 
+    def test_diagnostics_use_only_an_explicit_standard_modbus_read(self):
+        from unittest.mock import patch
+
+        row = self.client.get("/api/registers?query=6020").json()["items"][0]
+        self.assertEqual(row["read_transport"], "standard_modbus")
+        self.assertFalse(row["write_available"])
+        rows = self.client.get("/api/registers?group=DIAG").json()["items"]
+        groups = self.client.get("/api/register-groups").json()["items"]
+        self.assertIn(6020, [item["register"] for item in rows])
+        self.assertEqual(next(group["count"] for group in groups if group["group"] == "DIAG"), len(rows))
+        self.assertTrue(all(item["read_transport"] == "standard_modbus" for item in rows))
+        with patch("backend.main.require_transport"), patch(
+            "backend.main.open_rtu"
+        ) as standard, patch("backend.main.open_warmlink") as lte, patch(
+            "backend.main.cloud_read_register"
+        ) as cloud, patch("backend.main.standard_endpoint", return_value=object()), patch(
+            "backend.main.remember_words"
+        ):
+            for transport in ("warmlink_raw", "cloud", "display_modbus"):
+                result = self.client.get(f"/api/registers/6020/read?transport={transport}")
+                self.assertEqual(result.status_code, 422)
+            standard.assert_not_called()
+            lte.assert_not_called()
+            cloud.assert_not_called()
+            session = standard.return_value.__enter__.return_value
+            for raw, value in ((32767, "Nicht verfügbar"), (0, 0.0)):
+                session.read_holding.return_value = [raw]
+                result = self.client.get("/api/registers/6020/read?transport=standard_modbus")
+                self.assertEqual(result.status_code, 200)
+                self.assertEqual(result.json()["value"], value)
+                self.assertEqual(result.json()["raw"], raw)
+            session.read_holding.assert_called_with(6020, 1)
+            session.read_holding.return_value = [17]
+            status = self.client.get("/api/registers/6089/read?transport=standard_modbus").json()
+            self.assertEqual(status["raw"], 17)
+            self.assertIn("Verriegelung", status["value"])
+            self.assertIn("keine Verdichteranforderung", status["value"])
+
+    def test_heater_details_show_documented_minimum(self):
+        row = self.client.get("/api/registers?query=A32").json()["items"][0]
+        self.assertEqual(row["name"], "E-Heizer Zuschaltverzögerung")
+        self.assertIn("Wirksamer Mindestwert in Firmware V3.5: 10 min", row["description"])
+
     def test_parameter_write_requires_admin_before_transport_access(self):
         from unittest.mock import patch
         with patch("backend.parameter_write.write") as writer:

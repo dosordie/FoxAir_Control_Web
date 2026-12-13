@@ -93,7 +93,7 @@ function closeSearch() {
         :class="{ active: group === entry.group }"
         @click="group = entry.group"
       >
-        {{ entry.group }} <small>{{ entry.count }}</small>
+        {{ entry.group === 'DIAG' ? 'Diagnose' : entry.group }} <small>{{ entry.count }}</small>
       </button>
       <button
         type="button"

@@ -55,6 +55,8 @@ def group_counts() -> list[dict]:
     counts: dict[str, int] = {}
     for num, entry in load_registers().items():
         grp = register_group(entry, num)
+        if grp == "DIAG" and not register_read_transport(entry):
+            continue
         counts[grp] = counts.get(grp, 0) + 1
     return [{"group": g, "count": counts[g]} for g in sorted(counts)]
 
@@ -91,6 +93,12 @@ def is_register_writable(number: int, entry: dict) -> bool:
     )
 
 
+def register_read_transport(entry: dict) -> str | None:
+    if entry.get("block") == "DIAG" and entry.get("interface") == "direct_user_modbus":
+        return "standard_modbus"
+    return None
+
+
 def public_register(number: str, entry: dict) -> dict:
     fields = entry.get("byte_fields") or {}
     byte_fields = {
@@ -109,6 +117,7 @@ def public_register(number: str, entry: dict) -> dict:
         "unit": entry.get("unit") or ("°C" if entry.get("type") == "TEMP1" else ""),
         "type": entry.get("type") or "RAW",
         "mode": entry.get("mode") or "read",
+        "read_transport": register_read_transport(entry),
         "value_map": entry.get("value_map") if isinstance(entry.get("value_map"), dict) else {},
         "bit_map": entry.get("bit_map") if isinstance(entry.get("bit_map"), dict) else {},
         "write_available": is_register_writable(int(number), entry),
@@ -128,6 +137,8 @@ def search_registers(query: str = "", limit: int = 80, group: str = "", register
         row = public_register(number, definition)
         if group and row["group"].upper() != group.upper():
             continue
+        if group.upper() == "DIAG" and not row["read_transport"]:
+            continue
         labels = [row[key] for key in ("register", "code", "display_code", "name")]
         labels.extend(field.get("code", "") for field in row["byte_fields"].values())
         if term and not any(term in str(label).casefold() for label in labels):
@@ -144,9 +155,15 @@ def format_raw(raw: int, entry: dict) -> tuple[object, str]:
     Only local Modbus words use this function; Cloud engineering values must
     never be scaled a second time. Unknown/ambiguous types remain raw.
     """
+    if raw in (entry.get("availability") or {}).get("invalid_raw", ()):
+        return "Nicht verfügbar", ""
     kind = str(entry.get("type") or "").upper()
     signed = raw - 0x10000 if raw >= 0x8000 else raw
     unit=entry.get('unit') or ''
+    if kind == "BITFIELD" and register_read_transport(entry):
+        active = [label for bit, label in (entry.get("bit_map") or {}).items() if raw & (1 << int(bit))]
+        if active:
+            return ", ".join(active), ""
     mapping = entry.get("value_map")
     if isinstance(mapping,dict):
         for key in (str(raw),str(signed)):
