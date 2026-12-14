@@ -43,6 +43,7 @@ import ParameterFilters from './components/ParameterFilters.vue'
 import ParameterDetails from './components/ParameterDetails.vue'
 import LteScanSummary from './components/LteScanSummary.vue'
 import ParameterValue from './components/ParameterValue.vue'
+import ParameterRawValue from './components/ParameterRawValue.vue'
 import PackedRegisterDetails from './components/PackedRegisterDetails.vue'
 import type { Page } from './types/navigation'
 import { useRegisterFavorites } from './composables/useRegisterFavorites'
@@ -50,7 +51,7 @@ import { useRegisterCatalog } from './composables/useRegisterCatalog'
 import { useLteConnection } from './composables/useLteConnection'
 import { useBrowserConnection } from './composables/useBrowserConnection'
 import { api } from './api'
-import { fanIsRunning } from './telemetry'
+import { fanIsRunning, currentTargetDelta, temperatureDifference } from './telemetry'
 import type { CloudRow, CloudLog, CloudValues, Dashboard, Metric, Register, RegisterValue, SpecialDialog, Transport, TransportId } from './api'
 
 const { browserOnline } = useBrowserConnection()
@@ -182,23 +183,12 @@ const fanRunning = computed(() => fanIsRunning(
 ))
 const supplyDelta = computed(() => {
   const data = snapshot.value?.metrics
-  if (!data || snapshot.value?.status === 'unavailable' ||
-      data.target?.quality === 'stale' || data.supply?.quality === 'stale' ||
-      data.target?.source_code !== '2014') return null
-  const target = Number(String(data.target.value).replace(',', '.'))
-  const supply = Number(String(data.supply?.value ?? '').replace(',', '.'))
-  return Number.isFinite(target) && data.supply != null && Number.isFinite(supply)
-    ? Math.round((supply - target) * 10) / 10 : null
+  return !data || snapshot.value?.status === 'unavailable' ? null : currentTargetDelta(data.supply, data.target)
 })
 const deltaTone = computed(() => supplyDelta.value == null ? 'neutral' : supplyDelta.value <= -0.3 ? 'cold' : supplyDelta.value >= 0.3 ? 'warm' : 'neutral')
 const waterSpread = computed(() => {
   const data = snapshot.value?.metrics
-  if (!data || snapshot.value?.status === 'unavailable' || !data.supply || !data.return ||
-      data.supply.quality === 'stale' || data.return.quality === 'stale') return null
-  const supply = Number(String(data.supply.value).replace(',', '.'))
-  const waterReturn = Number(String(data.return.value).replace(',', '.'))
-  return Number.isFinite(supply) && Number.isFinite(waterReturn)
-    ? Math.round((supply - waterReturn) * 10) / 10 : null
+  return !data || snapshot.value?.status === 'unavailable' ? null : temperatureDifference(data.supply, data.return)
 })
 function deltaText(value: number | null): string {
   return value === null ? '—' : (value > 0 ? '+' : '') + value.toLocaleString('de-DE', {maximumFractionDigits:1})
@@ -249,6 +239,13 @@ function currentRegisterValue(register: number): RegisterValue | null {
   return [direct, local, cloudValue, last, groupValue].filter((v):v is RegisterValue=>!!v)
     .sort((a,b)=>Date.parse(b.timestamp)-Date.parse(a.timestamp))[0] || null
 }
+const selectedDetailValue = computed<RegisterValue | null>(() => {
+  const entry = selectedRegister.value
+  if (!entry) return null
+  const current = currentRegisterValue(entry.register)
+  if (current) return current
+  return entry.cloud ? { ...entry.cloud, register: entry.register, raw: null, transport: 'cloud' } : null
+})
 function valueSource(register: number) {
   const row = currentRegisterValue(register)
   return row ? ({cloud:'Cloud', warmlink_raw:'Modbus (LTE)', standard_modbus:'Modbus', display_modbus:'Display-Bus'}[row.transport] || row.transport) : 'Noch kein Wert'
@@ -771,6 +768,7 @@ onBeforeUnmount(() => {
                 <span>Cloud-Kategorie <strong>{{ cloudCodeSelected.kind }}</strong></span>
                 <span>Mapping-Confidence <strong>{{ cloudCodeSelected.confidence || 'unbekannt' }}</strong></span>
                 <span>Quelle <strong>Cloud</strong></span><span>Unterstützung <strong>{{ cloudCodeSelected.supported ? 'Wert vorhanden' : 'kein Wert' }}</strong></span>
+                <ParameterRawValue :reading="{ ...cloudCodeSelected, transport: 'cloud' }" />
               </div>
               <p v-if="cloudCodeSelected.description" class="description parameter-description">{{ cloudCodeSelected.description }}</p>
               <p class="section-hint">Cloud-Originalwert in API-Skalierung; keine Umrechnung anhand lokaler Modbus-Rohwerte.</p>
@@ -778,8 +776,8 @@ onBeforeUnmount(() => {
             <template v-else-if="!cloudView && selectedRegister">
               <span class="section-caption">PARAMETERDETAILS</span>
               <div class="detail-top"><div><span class="register-code large">{{ selectedRegister.display_code || selectedRegister.code || selectedRegister.register }}</span><h2>{{ selectedRegister.name }}</h2></div><button type="button" class="favorite-button" :class="{selected:isFavorite(selectedRegister.register)}" :aria-pressed="isFavorite(selectedRegister.register)" :aria-label="isFavorite(selectedRegister.register)?'Favorit entfernen':'Als Favorit merken'" @click="toggleFavorite(selectedRegister.register)"><Star :size="23" :fill="isFavorite(selectedRegister.register)?'currentColor':'none'" /></button></div>
-              <ParameterValue :value="currentRegisterValue(selectedRegister.register)?.display_value ?? selectedRegister.cloud?.display_value ?? currentRegisterValue(selectedRegister.register)?.value ?? selectedRegister.cloud?.value" :unit="currentRegisterValue(selectedRegister.register)?.unit ?? selectedRegister.cloud?.unit ?? ''" :timestamp="currentRegisterValue(selectedRegister.register)?.timestamp ?? selectedRegister.cloud?.timestamp" :quality="currentRegisterValue(selectedRegister.register)?.quality" />
-              <div class="detail-metadata"><span>Modbus-Register <strong>{{ selectedRegister.register }}</strong></span><span>Gruppe <strong>{{ selectedRegister.group }}</strong></span><span>Typ <strong>{{ selectedRegister.type }}</strong></span><span>Zugriff <strong>{{ selectedRegister.mode === 'r/w' && !selectedRegister.write_available ? 'Lesend in FoxWeb' : selectedRegister.mode }}</strong></span><span>Quelle <strong>{{ valueSource(selectedRegister.register) }}</strong></span></div>
+              <ParameterValue :value="selectedDetailValue?.display_value ?? selectedDetailValue?.value" :unit="selectedDetailValue?.unit ?? ''" :timestamp="selectedDetailValue?.timestamp" :quality="selectedDetailValue?.quality" />
+              <div class="detail-metadata"><span>Modbus-Register <strong>{{ selectedRegister.register }}</strong></span><span>Gruppe <strong>{{ selectedRegister.group }}</strong></span><span>Typ <strong>{{ selectedRegister.type }}</strong></span><span>Zugriff <strong>{{ selectedRegister.mode === 'r/w' && !selectedRegister.write_available ? 'Lesend in FoxWeb' : selectedRegister.mode }}</strong></span><span>Quelle <strong>{{ selectedDetailValue?.transport === 'cloud' ? 'Cloud' : valueSource(selectedRegister.register) }}</strong></span><ParameterRawValue :reading="selectedDetailValue" /></div>
               <PackedRegisterDetails :register="selectedRegister" :value="currentRegisterValue(selectedRegister.register)" />
               <h3 class="parameter-description-title">Beschreibung & Hinweise</h3>
               <p class="description parameter-description">{{ selectedRegister.description || 'Keine zusätzliche Beschreibung vorhanden.' }}</p>

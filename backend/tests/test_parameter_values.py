@@ -47,6 +47,15 @@ class SharedValuesTests(unittest.TestCase):
     def test_old_value_stays_stale_and_other_installation_is_isolated(self):
         self.store.remember({"2046": self.row(age=3600)})
         self.assertEqual(self.store.values()["2046"]["quality"], "stale")
+
+    def test_existing_hysteresis_values_keep_the_reading_when_the_unit_is_updated(self):
+        self.store.remember({
+            "1160": {**self.row(), "value": 2.0},
+            "1161": {**self.row("standard_modbus"), "value": 2.0, "raw": 20},
+        })
+        values = self.store.values()
+        self.assertEqual((values["1160"]["value"], values["1160"]["unit"]), (2.0, "K"))
+        self.assertEqual((values["1161"]["raw"], values["1161"]["unit"]), (20, "K"))
         self.scope = "different-device"
         self.assertEqual(self.store.values(), {})
 
@@ -80,6 +89,26 @@ class ParameterWriteTests(unittest.TestCase):
     @contextmanager
     def bus(self, client):
         yield client
+
+    def test_hysteresis_uses_shared_kelvin_units_and_keeps_encoding(self):
+        from backend.catalog import format_raw, load_registers, public_register
+        from backend.cloud_mapping_overrides import cloud_register_unit
+
+        definitions = load_registers()
+        for register, name in (
+            (1160, "Heizung Einschaltdifferenz"), (1161, "Heizung Ausschaltdifferenz"),
+            (1174, "Kühlung Einschaltdifferenz"), (1175, "Kühlung Ausschaltdifferenz"),
+        ):
+            with self.subTest(register=register):
+                entry = definitions[str(register)]
+                row = public_register(str(register), entry)
+                self.assertEqual((row["name"], row["unit"]), (name, "K"))
+                self.assertTrue(row["write_available"])
+                self.assertEqual(encode("2,0", entry), 20)
+                self.assertEqual(encode("-1,5", entry), 65521)
+                self.assertEqual(format_raw(20, entry), (2.0, "K"))
+                self.assertEqual(cloud_register_unit(register, "°C"), "K")
+        self.assertEqual(format_raw(200, definitions["2046"]), (20.0, "°C"))
 
     def test_signed_temperature_and_enum_encoding(self):
         self.assertEqual(encode("-1,5", {"type": "TEMP1"}), 65521)

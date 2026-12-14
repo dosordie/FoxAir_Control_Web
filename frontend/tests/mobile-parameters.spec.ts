@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import ParameterFilters from '../src/components/ParameterFilters.vue'
 import LteScanSummary from '../src/components/LteScanSummary.vue'
 import ParameterValue from '../src/components/ParameterValue.vue'
+import ParameterRawValue from '../src/components/ParameterRawValue.vue'
 import ParameterDetails from '../src/components/ParameterDetails.vue'
 
 let cleanup: (()=>void)|undefined
@@ -81,4 +82,17 @@ it('opens mobile details explicitly and can reopen the same parameter after clos
   media.matches=false;media.dispatchEvent(new Event('change'));await nextTick()
   expect(root.querySelector('dialog')).toBeNull()
   expect(root.querySelector('section')?.textContent).toBe('H20 details')
+})
+
+it.each([
+  [{ value: 'Stufe 2', raw: 2, quality: 'fresh', transport: 'standard_modbus' }, 'Rohwert', '2'],
+  [{ value: 'Aus', raw: 0, quality: 'stale', transport: 'warmlink_raw' }, 'Rohwert', '0 · veraltet'],
+  [{ value: '2', raw: null, quality: 'fresh', transport: 'cloud' }, 'Rohwert (Cloud)', '2'],
+  [{ value: 35.4, raw: null, quality: 'fresh', transport: 'cloud' }, 'Rohwert (Cloud)', '35.4'],
+  [{ value: 'nicht bekannt', raw: null, quality: 'cached', transport: 'display_modbus' }, 'Rohwert', '—'],
+  [null, 'Rohwert', '—'],
+])('shows the received raw value independently of its translated label', (reading, label, expected) => {
+  const root = mount(ParameterRawValue, { reading })
+  expect(root.textContent).toContain(label)
+  expect(root.querySelector('strong')?.textContent?.trim()).toBe(expected)
 })

@@ -99,6 +99,13 @@ def register_read_transport(entry: dict) -> str | None:
     return None
 
 
+def temperature_difference_unit(register: int | None, unit: str) -> str:
+    entry = load_registers().get(str(register), {})
+    if entry.get("cloud_local_unit") and entry.get("unit") == "K":
+        return "K"
+    return unit
+
+
 def public_register(number: str, entry: dict) -> dict:
     fields = entry.get("byte_fields") or {}
     byte_fields = {
