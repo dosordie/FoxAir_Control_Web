@@ -33,3 +33,19 @@ export function fanIsRunning(power: Metric, compressor: Metric, fans: Metric[], 
   if (usable(compressor) && Number(compressor!.value) > 0) return true
   return usable(power) && ['Ein', '1', 'ON'].includes(String(power!.value))
 }
+
+/** Difference in engineering temperatures; unknown values must not become zero. */
+export function temperatureDifference(first: Metric, second: Metric): number | null {
+  if (!first || !second || first.quality === 'stale' || second.quality === 'stale') return null
+  const number = (metric: NonNullable<Metric>) => {
+    const value = String(metric.value ?? '').trim()
+    return value ? Number(value.replace(',', '.')) : NaN
+  }
+  const a = number(first)
+  const b = number(second)
+  return Number.isFinite(a) && Number.isFinite(b) ? Math.round((a - b) * 10) / 10 : null
+}
+
+export function currentTargetDelta(supply: Metric, target: Metric): number | null {
+  return target?.source_code === '2014' ? temperatureDifference(supply, target) : null
+}

@@ -21,10 +21,10 @@ if not (upstream / "cloud" / "warmlink_codes.py").exists():
     raise SystemExit("Upstream cloud catalog missing")
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from backend.cloud_mapping_overrides import supplement_catalog
+from backend.cloud_mapping_overrides import normalize_catalog
 sys.path.insert(0, str(upstream))
 from cloud.warmlink_codes import (
-    RETRY_WHEN_EMPTY_CLOUD_CODES, WARMLINK_644_DISCOVERY_CODES, merged_cloud_metadata,
+    PUMP_PWM_CLOUD_CODES, RETRY_WHEN_EMPTY_CLOUD_CODES, WARMLINK_644_DISCOVERY_CODES, merged_cloud_metadata,
     code_name,
 )
 from cloud.register_resolver import resolve_cloud_projection_register
@@ -36,7 +36,7 @@ registers_path = upstream / "data" / "foxair_phnix_registers.json"
 registers = json.loads(registers_path.read_text(encoding="utf-8"))
 rows = []
 write_codes = {}
-for code in WARMLINK_644_DISCOVERY_CODES:
+for code in dict.fromkeys([*WARMLINK_644_DISCOVERY_CODES, *PUMP_PWM_CLOUD_CODES]):
     meta = merged_cloud_metadata(code)
     reg = resolve_cloud_projection_register(code, meta, registers)
     local = registers.get(str(reg), {}) if reg is not None else {}
@@ -71,7 +71,7 @@ for code in WARMLINK_644_DISCOVERY_CODES:
         "confidence": confidence,
         "retry_when_empty": code in RETRY_WHEN_EMPTY_CLOUD_CODES,
     })
-rows = supplement_catalog(rows)
+rows = normalize_catalog(rows)
 if len(rows) < 400:
     raise SystemExit(f"Incomplete upstream catalog: {len(rows)}")
 if len({x["code"] for x in rows}) != len(rows):

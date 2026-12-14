@@ -1,6 +1,6 @@
 import { createApp, defineComponent, h, nextTick, reactive } from 'vue'
 import { describe, it, expect } from 'vitest'
-import { heatpumpState } from '../src/telemetry'
+import { heatpumpState, fanIsRunning, currentTargetDelta, temperatureDifference } from '../src/telemetry'
 import MainRegisterBrowser from '../src/components/MainRegisterBrowser.vue'
 import type { RegisterValue, TransportId } from '../src/api'
 
@@ -56,4 +56,35 @@ it('sorts every received register numerically and tracks only changed values wit
     expect(rows()).toHaveLength(1)
     expect(rows()[0]!.firstElementChild?.textContent).toBe('2014')
   } finally { app.unmount();root.remove() }
+})
+
+describe('dashboard temperature differences', () => {
+  const supply = { ...row(2046, 40), value: '40,3' }
+  const inlet = row(2045, 36)
+  const target = { ...row(2014, 39), source_code: '2014' }
+  it('calculates supply minus effective target and supply minus inlet', () => {
+    expect(currentTargetDelta(supply, target)).toBe(1.3)
+    expect(currentTargetDelta(inlet, target)).toBe(-3)
+    expect(temperatureDifference(supply, inlet)).toBe(4.3)
+  })
+  it('rejects stale, absent or blank readings and a baseline R02 setpoint', () => {
+    expect(currentTargetDelta(supply, { ...target, source_code: 'R02' })).toBeNull()
+    expect(currentTargetDelta(supply, { ...target, quality: 'stale' })).toBeNull()
+    expect(temperatureDifference({ ...supply, value: '' }, inlet)).toBeNull()
+    expect(temperatureDifference(supply, { ...inlet, quality: 'stale' })).toBeNull()
+    expect(temperatureDifference(supply, null)).toBeNull()
+  })
+})
+
+describe('fan operating values', () => {
+  it('animates with valid fan or compressor data even without a power reading', () => {
+    expect(fanIsRunning(null, null, [row(2074, 300)], now)).toBe(true)
+    expect(fanIsRunning(null, row(2072, 30), [], now)).toBe(true)
+  })
+  it('stops on zero fan speeds or expired or missing data', () => {
+    expect(fanIsRunning(row(1011, 1), row(2072, 30), [row(2074, 0)], now)).toBe(false)
+    expect(fanIsRunning(row(1011, 1), row(2072, 30), [row(2074, 300)], now + 300001)).toBe(false)
+    expect(fanIsRunning(row(1011, 0), null, [], now)).toBe(false)
+    expect(fanIsRunning(null, null, [], now)).toBe(false)
+  })
 })
