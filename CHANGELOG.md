@@ -1,5 +1,11 @@
 # Änderungen
 
+## v0.1.21
+
+- Die Parameterdetails zeigen den ursprünglichen Rohwert neben dem lesbaren Messwert. Modbus-Registerwörter und Cloud-Originalwerte werden passend zur Quelle angezeigt.
+- Die Register R04–R07 heißen nun verständlicher Heizungs- und Kühlungs-Ein-/Ausschaltdifferenz und zeigen Kelvin (K). Die aktualisierten Sollwertbezeichnungen und Hinweise zu H25, 2013, 2014, 2016 und 2017 stammen aus FoxAir Control.
+- Die Cloud-Zuordnungen für die Pumpenregister 2115 und 2116 kommen direkt aus dem gemeinsamen Desktop-Katalog. Zusätzliche Tests sichern die Registerzuordnungen, Temperaturdifferenzen und die Rohwertanzeige ab.
+
 ## v0.1.20
 
 - Die Einstellungen für den elektrischen Heizstab haben einheitliche deutsche Namen und kurze Erklärungen zur Wartezeit.
