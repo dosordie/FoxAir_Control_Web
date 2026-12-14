@@ -1,11 +1,13 @@
 """Web corrections and compatibility checks for the pinned Cloud catalog."""
 
+from backend.catalog import temperature_difference_unit
+
 PUMP_REGISTERS = {2115: "2115", 2116: "2116"}
 
 
 def cloud_register_unit(register: int | None, unit: str) -> str:
     # H10 is the Modbus unit address. WarmLink labels it as a temperature.
-    return "" if register == 1024 else unit
+    return "" if register == 1024 else temperature_difference_unit(register, unit)
 
 
 def normalize_catalog(rows):

@@ -14,6 +14,7 @@ import threading
 
 from backend.cloud_config import STATE_DIR
 from backend.cloud_mapping_overrides import cloud_register_unit
+from backend.catalog import temperature_difference_unit
 from backend import silent_control
 
 
@@ -112,8 +113,13 @@ class LastValues:
             result = {}
             for register, payload in rows:
                 row = json.loads(payload)
-                if row.get("transport") == "cloud" and "unit" in row:
-                    row["unit"] = cloud_register_unit(register, row["unit"])
+                if "unit" in row:
+                    unit_for_register = (
+                        cloud_register_unit
+                        if row.get("transport") == "cloud"
+                        else temperature_difference_unit
+                    )
+                    row["unit"] = unit_for_register(register, row["unit"])
                 if register == silent_control.REGISTER and row.get("transport") == "cloud":
                     try:
                         row["raw"] = silent_control.control_word(row.get("value"))
