@@ -37,7 +37,9 @@ docker compose up -d
 
 Im Browser `http://<LAN-IP-des-Hosts>:18081` oder den DNS-Namen des Hosts mit Port `18081` öffnen. Bei der ersten Einrichtung legt der erste Besucher direkt ein Admin-Passwort fest. FoxAir speichert den dafür verwendeten Namen. Weitere Namen lassen sich als Administrator unter **Einstellungen → Webzugriff** direkt speichern. Falls der neue Name noch gesperrt ist, FoxAir zuerst über seine LAN-IP öffnen. Namen aus `FOXAIR_LAN_HOSTS` in `.env` gelten weiterhin.
 
-Das Datenvolume enthält Konten und Verbindungen. Updates im **gleichen Compose-Ordner** ziehen das aktuelle Release, während Compose das Volume weiterverwendet:
+Das Datenvolume enthält Konten und Verbindungen. Auf einer Linux-VM mit systemd kannst du nach dem ersten Start einmalig den Helfer für **Updates aus der Web-App** einrichten. [Einrichtungsanleitung](docs/INSTALLATION_DOCKER.md#updates-aus-der-web-app)
+
+Bei manueller Verwaltung aktualisierst du im **gleichen Compose-Ordner**. Compose verwendet das vorhandene Datenvolume weiter.
 
 ```bash
 docker compose pull && docker compose up -d

@@ -116,20 +116,32 @@ verwenden – es löscht das Datenvolume.
 
 ### Updates aus der Web-App
 
-Für eine bestehende Compose-Installation auf einer Linux-VM mit systemd lässt
-sich der Update-Hilfsdienst einmalig einrichten. Dazu aus dem FoxAir-Web-Checkout
-auf dem Docker-Host starten. Den Pfad zur tatsächlich verwendeten Compose-Datei
-angeben. Bei einem abweichenden Compose-Projektnamen `--project NAME` ergänzen.
+Bei einer Neuinstallation zuerst FoxAir mit Docker Compose starten und das
+Administratorkonto im Browser einrichten. Für den Update-Knopf braucht der
+Docker-Host zusätzlich systemd, Python 3 und eine einmalige Einrichtung mit
+Administratorrechten. Der Helfer setzt einen vorhandenen Dienst `foxair-web`
+und ein FoxAir-Image ab 0.1.22 voraus.
+
+Mit `sudo docker compose ls` den Projektnamen unter **NAME** und den Pfad unter
+**CONFIG FILES** ablesen. Für den folgenden Aufruf in den Ordner der laufenden
+Compose-Installation wechseln. Das Beispiel verwendet `~/foxweb/compose.yaml`
+und das Projekt `foxweb`. Bei anderen Installationen beide Angaben ersetzen.
 
 ```bash
-sudo python3 -m scripts.docker_update_host install /pfad/zur/compose.yaml
+cd "$HOME/foxweb" &&
+setup_dir=$(mktemp -d) &&
+git clone --depth 1 --branch v0.1.23 \
+  https://github.com/dosordie/FoxAir_Control_Web.git "$setup_dir" &&
+sudo env PYTHONPATH="$setup_dir" python3 -B -m scripts.docker_update_host \
+  install "$PWD/compose.yaml" --project foxweb &&
+rm -rf -- "$setup_dir"
 ```
 
-Die Einrichtung startet den bestehenden Dienst `foxair-web` kurz neu. Für den
-Update-Knopf muss das laufende Image diese Funktion bereits enthalten. Für die
-Ersteinrichtung mit einem lokal gebauten Image (siehe „Lokales Image bauen“)
-den Aufruf um `--image foxair-web:local` ergänzen. Ein bereits lokal
-vorhandenes Release-Image lässt sich genauso übergeben.
+Die Einrichtung startet FoxAir kurz neu. Das vorhandene Datenvolume bleibt
+erhalten. Bei einem älteren Image zuerst ein aktuelles Release-Image mit
+`docker pull` laden und beim Installationsbefehl zusätzlich `--image` mit
+dem vollständigen Image-Namen und Versionstag angeben. Ohne diese Angabe
+verwendet der Helfer das Image des vorhandenen Containers.
 
 Sobald ein neueres Release verfügbar ist, unter **Einstellungen** als
 Administrator **Update installieren** wählen. Der Helfer lädt das freigegebene
