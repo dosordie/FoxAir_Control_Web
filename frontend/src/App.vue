@@ -86,7 +86,7 @@ const specialRows = computed(() => {
 const parameterDetails = ref<InstanceType<typeof ParameterDetails> | null>(null)
 let valuesTimer: ReturnType<typeof setTimeout> | undefined
 const deviceName = computed(() => snapshot.value?.device_name || 'FoxAir')
-const { status: updateStatus, version: installedVersion, loading: updateLoading, error: updateCheckError, checkedAt: updateCheckedAt, refresh: refreshUpdateStatus, followUpdate } = useUpdateStatus()
+const { status: updateStatus, version: installedVersion, loading: updateLoading, error: updateCheckError, checkedAt: updateCheckedAt, refresh: refreshUpdateStatus, followUpdate, followingUpdate } = useUpdateStatus()
 const { signedIn, sessionChecked, username, sessionUsername, role, canOperate, ssoAvailable, loginWithSso, secureAdminContext, adminAuthenticated, adminBusy, loginOpen, cloudAdminPassword, adminLoginError, checkAdminSession, loginAsAdmin, logoutAsAdmin } = useAdminSession()
 const cameraConfig = ref<CameraSettings>()
 const cameraDialog = ref<InstanceType<typeof CameraDialog> | null>(null)
@@ -784,7 +784,8 @@ onBeforeUnmount(() => {
         <CloudInsights mode="device" :admin="adminAuthenticated&&secureAdminContext&&browserOnline" />
         <UpdatePanel :admin="adminAuthenticated && browserOnline" :secure="secureAdminContext"
           :version="installedVersion" :update-info="updateStatus" :update-loading="updateLoading"
-          :check-error="updateCheckError" :checked-at="updateCheckedAt" @refresh="refreshUpdateStatus()" @requested="followUpdate" />
+          :check-error="updateCheckError" :checked-at="updateCheckedAt" :following-update="followingUpdate"
+          @refresh="refreshUpdateStatus()" @requested="followUpdate" />
         <section class="settings-panel panel">
           <div class="section-head">
             <div><span class="section-caption">DIAGNOSE</span><h2>Verbindungsprotokoll</h2></div>

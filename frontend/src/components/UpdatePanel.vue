@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { RefreshCw } from 'lucide-vue-next'
-import { api } from '../api'
+import { api, isTemporaryUpdateError } from '../api'
 import type { UpdateStatus } from '../api'
 const props = defineProps<{
   admin: boolean
@@ -9,10 +9,11 @@ const props = defineProps<{
   updateInfo: UpdateStatus | null
   version?: string
   updateLoading?: boolean
+  followingUpdate?: boolean
   checkError?: string
   checkedAt?: Date | null
 }>()
-const emit = defineEmits<{ refresh: []; requested: [] }>()
+const emit = defineEmits<{ refresh: []; requested: [uncertain?: boolean] }>()
 const managedDocker = computed(
   () => props.updateInfo?.update_mode === 'container' && props.updateInfo.installed,
 )
@@ -44,7 +45,8 @@ async function submitUpdate() {
     if (managedDocker.value) emit('requested')
     else emit('refresh')
   } catch (e) {
-    updateError.value = e instanceof Error ? e.message : 'Update-Anforderung fehlgeschlagen'
+    if (managedDocker.value && isTemporaryUpdateError(e)) emit('requested', true)
+    else updateError.value = e instanceof Error ? e.message : 'Update-Anforderung fehlgeschlagen'
   } finally {
     updateRequesting.value = false
   }
@@ -179,6 +181,7 @@ async function submitUpdate() {
           !updateInfo?.build_ready ||
           updateInfo?.running ||
           updateInfo?.pending ||
+          followingUpdate ||
           !admin ||
           !secure ||
           updateRequesting
@@ -195,11 +198,14 @@ async function submitUpdate() {
         }}
       </button>
     </div>
-    <p v-if="managedDocker && (updateInfo?.running || updateInfo?.pending)" role="status">
-      Update läuft. FoxAir Control Web kann dabei kurz nicht erreichbar sein.
+    <p
+      v-if="managedDocker && (followingUpdate || updateInfo?.running || updateInfo?.pending)"
+      role="status"
+    >
+      FoxAir prüft den Update-Status. Die Web-App kann beim Neustart kurz nicht erreichbar sein.
     </p>
     <p v-else-if="updateMessage" class="success-text">{{ updateMessage }}</p>
-    <p v-else-if="managedDocker && updateInfo?.last_result" role="status">
+    <p v-else-if="managedDocker && updateInfo?.last_result && !checkError" role="status">
       {{ updateInfo.last_result }}
     </p>
     <p v-if="checkedAt" class="section-hint">

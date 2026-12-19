@@ -148,6 +148,18 @@ export function errorMessage(body: unknown, status: number): string {
   return describe(body) || 'Anfrage fehlgeschlagen (HTTP ' + status + ')'
 }
 
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message)
+  }
+}
+
+export function isTemporaryUpdateError(error: unknown): boolean {
+  return error instanceof ApiError
+    ? [502, 503, 504].includes(error.status)
+    : error instanceof TypeError || (error instanceof DOMException && error.name === 'AbortError')
+}
+
 // Vue number inputs emit numbers even without an explicit .number modifier.
 export function writeValueText(value: string | number): string {
   return String(value).trim()
@@ -161,7 +173,7 @@ async function post<T>(path: string, body: object): Promise<T> {
   })
   if (!response.ok) {
     const data = await response.json().catch(() => ({})) as { detail?: string }
-    throw new Error(errorMessage(data, response.status))
+    throw new ApiError(errorMessage(data, response.status), response.status)
   }
   return await response.json() as T
 }
@@ -173,7 +185,7 @@ async function get<T>(path: string): Promise<T> {
     const response = await fetch(path, { signal: controller.signal, headers: { Accept: 'application/json' }, cache: 'no-store' })
     if (!response.ok) {
       const body = await response.json().catch(() => ({})) as { detail?: string }
-      throw new Error(errorMessage(body, response.status))
+      throw new ApiError(errorMessage(body, response.status), response.status)
     }
     return await response.json() as T
   } finally {
