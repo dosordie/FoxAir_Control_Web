@@ -220,10 +220,11 @@ export const api = {
   health: () => get<{ ok: boolean; version: string }>('/api/health'),
   transports: () => get<{ items: Transport[]; live_supported: boolean }>('/api/transports'),
   dashboard: (transport: TransportId, live = false) => get<Dashboard>('/api/dashboard?transport=' + encodeURIComponent(transport) + (live ? '&live=true' : '')),
-  registerGroups: () => get<{ items: { group: string; count: number }[] }>('/api/register-groups'),
-  registers: (query: string, group = '', favorites?: number[]) => {
+  registerGroups: (parametersOnly = false) => get<{ items: { group: string; count: number }[] }>('/api/register-groups' + (parametersOnly ? '?parameters_only=true' : '')),
+  registers: (query: string, group = '', favorites?: number[], parametersOnly = false) => {
     const parameters = new URLSearchParams({query,group,limit:'200'})
     if(favorites!==undefined){parameters.set('favorites_only','true');for(const id of favorites)parameters.append('favorite',String(id))}
+    if(parametersOnly)parameters.set('parameters_only','true')
     return get<{items:Register[];catalog_size:number}>('/api/registers?'+parameters)
   },
   adminSession: () => get<{ authenticated: boolean; role: string; username?: string; sso_available?: boolean; lan_http?: boolean }>('/api/admin/session'),

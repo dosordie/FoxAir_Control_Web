@@ -118,8 +118,8 @@ def transports():
 
 
 @app.get("/api/register-groups")
-def register_groups():
-    return {"items": group_counts()}
+def register_groups(parameters_only: bool = False):
+    return {"items": group_counts(parameters_only=parameters_only)}
 
 
 @app.get("/api/cloud/config")
@@ -504,11 +504,15 @@ def cloud_extra(kind: Literal["ota","metadata","ai"], payload: CloudAdminAction,
 @app.get("/api/registers")
 def registers(query: str = "", group: str = Query("", max_length=18),
               limit: int = Query(80, ge=1, le=200),
-              favorites_only: bool = False, favorite: list[int] = Query(default=[], max_length=1000)):
-    items = search_registers(query, limit, group=group, register_ids=set(favorite) if favorites_only else None)
+              favorites_only: bool = False, favorite: list[int] = Query(default=[], max_length=1000),
+              parameters_only: bool = False):
+    items = search_registers(query, limit, group=group, register_ids=set(favorite) if favorites_only else None,
+                             parameters_only=parameters_only)
+    catalog_size = (sum(group["count"] for group in group_counts(parameters_only=True))
+                    if parameters_only else len(load_registers()))
     if group.upper() == "CLOUD":
         # Cloud-only entries are queried via /api/cloud/values instead.
-        return {"items": [], "catalog_size": len(load_registers())}
+        return {"items": [], "catalog_size": catalog_size}
     if items:
         cloud_snapshot = cloud_values()
         by_reg: dict[int, dict] = {}
@@ -532,7 +536,7 @@ def registers(query: str = "", group: str = Query("", max_length=18),
     shared = last_values.values()
     for row in items:
         row["last"] = shared.get(str(row["register"]))
-    return {"items": items, "catalog_size": len(load_registers())}
+    return {"items": items, "catalog_size": catalog_size}
 
 
 @app.get("/api/registers/{register}/read")

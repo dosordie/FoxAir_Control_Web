@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+PARAMETER_GROUPS = {"A", "H", "F", "D", "E", "R", "P", "G", "C", "Z", "SG"}
 
 
 @lru_cache(maxsize=1)
@@ -51,11 +52,28 @@ def register_group(entry: dict, number: str = "") -> str:
     return "OTHER"
 
 
-def group_counts() -> list[dict]:
+def parameter_group(entry: dict, number: str) -> str:
+    group = register_group(entry, number)
+    if group == "OTHER" and (fields := entry.get("byte_fields")):
+        # Match the desktop classification for words with only field codes.
+        first_code = next(iter(fields.values())).get("code", "")
+        group = register_group({"code": first_code}, number)
+    if (
+        group not in PARAMETER_GROUPS
+        or entry.get("virtual")
+        or entry.get("ui_visibility") == "engineering"
+        or str(entry.get("type", "")).upper() in {"ASCII", "BLOCK"}
+        or str(entry.get("mode") or "").lower() not in {"", "r/w", "write"}
+    ):
+        return ""
+    return group
+
+
+def group_counts(*, parameters_only: bool = False) -> list[dict]:
     counts: dict[str, int] = {}
     for num, entry in load_registers().items():
-        grp = register_group(entry, num)
-        if grp == "DIAG" and not register_read_transport(entry):
+        grp = parameter_group(entry, num) if parameters_only else register_group(entry, num)
+        if not grp or (grp == "DIAG" and not register_read_transport(entry)):
             continue
         counts[grp] = counts.get(grp, 0) + 1
     return [{"group": g, "count": counts[g]} for g in sorted(counts)]
@@ -131,7 +149,7 @@ def public_register(number: str, entry: dict) -> dict:
     }
 
 
-def search_registers(query: str = "", limit: int = 80, group: str = "", register_ids: set[int] | None = None) -> list[dict]:
+def search_registers(query: str = "", limit: int = 80, group: str = "", register_ids: set[int] | None = None, *, parameters_only: bool = False) -> list[dict]:
     term = query.strip().casefold()
     out = []
     def code_key(item):
@@ -141,7 +159,12 @@ def search_registers(query: str = "", limit: int = 80, group: str = "", register
     for number, definition in sorted(load_registers().items(), key=code_key):
         if register_ids is not None and int(number) not in register_ids:
             continue
+        settings_group = parameter_group(definition, number) if parameters_only else ""
+        if parameters_only and not settings_group:
+            continue
         row = public_register(number, definition)
+        if settings_group:
+            row["group"] = settings_group
         if group and row["group"].upper() != group.upper():
             continue
         if group.upper() == "DIAG" and not row["read_transport"]:

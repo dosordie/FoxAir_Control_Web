@@ -88,7 +88,8 @@ function selectCloudParameter(entry: CloudRow) {
   cloudCodeSelected.value = entry
   void parameterDetails.value?.open()
 }
-const cloudView = ref(false)
+const showCloudCodes = ref(false)
+const cloudView = computed(() => page.value === 'registers' && showCloudCodes.value)
 const cloudKind = ref('')
 const cloudCodeSelected = ref<CloudRow | null>(null)
 let valuesTimer: ReturnType<typeof setTimeout> | undefined
@@ -353,7 +354,9 @@ function metric(key: keyof Dashboard['metrics']) {
 }
 function routeFromHash(): Page {
   const path = window.location.hash.slice(1).split('?')[0]
-  return path === '/parameters' ? 'parameters' : path === '/settings' ? 'settings' : 'home'
+  if (path === '/parameters') return 'parameters'
+  if (path === '/registers') return 'registers'
+  return path === '/settings' ? 'settings' : 'home'
 }
 function syncRoute() {
   page.value = routeFromHash()
@@ -367,7 +370,7 @@ function navigate(target: Page, term = '') {
   if (target === 'parameters' && term) search.value = term
   window.location.hash = target === 'home' ? '#/' : '#/' + target
   syncRoute()
-  if (target === 'parameters') {
+  if (target === 'parameters' || target === 'registers') {
     void loadCloudValues()
   }
 }
@@ -387,7 +390,7 @@ function onVisibilityChange() {
   if (!document.hidden && page.value === 'home') {
     void loadDashboard(false)
   }
-  if (!document.hidden && page.value === 'parameters') {
+  if (!document.hidden && (page.value === 'parameters' || page.value === 'registers')) {
     void loadCloudValues()
     scheduleValueRefresh()
   }
@@ -395,7 +398,7 @@ function onVisibilityChange() {
 
 function scheduleValueRefresh() {
   clearTimeout(valuesTimer)
-  if (unmounted || page.value !== 'parameters' || document.hidden) return
+  if (unmounted || !['parameters', 'registers'].includes(page.value) || document.hidden) return
   valuesTimer = setTimeout(async () => {
     await loadCloudValues()
     scheduleValueRefresh()
@@ -694,18 +697,25 @@ onBeforeUnmount(() => {
               <p class="section-hint">Neue Messwerte erscheinen automatisch. Schreibfunktionen hängen von Verbindung und Benutzerrechten ab.</p>
             </section>
           </div>
-          <MainRegisterBrowser :rows="browserRows" :transport="selectedTransport" @parameters="navigate('parameters')" />
+          <MainRegisterBrowser :rows="browserRows" :transport="selectedTransport" @registers="navigate('registers')" />
         </div>
       </template>
 
-      <template v-else-if="page === 'parameters'">
-        <section class="page-heading"><div><span class="section-caption">FOX AIR / TECHNIK</span><h1>Parameter & Einstellungen</h1><p>Register aus dem gemeinsamen FoxAir_Control-Katalog.</p></div><button class="back-link" @click="navigate('home')"><ArrowLeft :size="17" /> Übersicht</button></section>
+      <template v-else-if="page === 'parameters' || page === 'registers'">
+        <section class="page-heading">
+          <div>
+            <span class="section-caption">FOX AIR / TECHNIK</span>
+            <h1>{{ page === 'registers' ? 'Registerkatalog' : 'Parameter & Einstellungen' }}</h1>
+          </div>
+          <button class="back-link" @click="navigate('home')"><ArrowLeft :size="17" /> Übersicht</button>
+        </section>
         <div class="work-layout">
           <section class="panel register-list">
             <ParameterFilters v-model:search="search" v-model:group="selectedGroup" :groups="orderedGroups" :show-groups="!cloudView" :favorites-only="favoritesOnly" :favorite-count="favoriteIds.length" @toggle-favorites="toggleFavoriteFilter">
-            <div class="source-tabs" role="group" aria-label="Register- oder Cloudansicht">
-              <button type="button" :class="{ active: !cloudView }" @click="cloudView = false">Modbus-Register</button>
-              <button type="button" :class="{ active: cloudView }" @click="cloudView = true">Alle Cloud-Codes <small>{{ cloudOverview?.total ?? 0 }}</small></button>
+            <button v-if="page === 'parameters'" class="back-link" @click="navigate('registers')">Registerkatalog <ArrowRight :size="17" /></button>
+            <div v-if="page === 'registers'" class="source-tabs" role="group" aria-label="Register- oder Cloudansicht">
+              <button type="button" :class="{ active: !cloudView }" @click="showCloudCodes = false">Modbus-Register</button>
+              <button type="button" :class="{ active: cloudView }" @click="showCloudCodes = true">Alle Cloud-Codes <small>{{ cloudOverview?.total ?? 0 }}</small></button>
             </div>
             </ParameterFilters>
             <div v-if="cloudView" class="scan-info">

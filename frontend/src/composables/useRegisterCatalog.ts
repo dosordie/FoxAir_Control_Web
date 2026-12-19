@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
 import { api, type Register, type TransportId } from '../api'
 import type { Page } from '../types/navigation'
 
@@ -22,12 +22,11 @@ export function useRegisterCatalog(
     registerLoading = ref(false),
     catalogError = ref('')
   const registerGroups = ref<{ group: string; count: number }[]>([])
+  const parametersOnly = computed(() => page.value !== 'registers')
   const orderedGroups = computed(() =>
-    registerGroups.value
-      .filter((entry) => entry.group.toUpperCase() !== 'ENG')
-      .sort(
-        (a, b) => groupRank(a.group) - groupRank(b.group) || a.group.localeCompare(b.group, 'de'),
-      ),
+    [...registerGroups.value].sort(
+      (a, b) => groupRank(a.group) - groupRank(b.group) || a.group.localeCompare(b.group, 'de'),
+    ),
   )
   let requestNumber = 0
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -39,15 +38,20 @@ export function useRegisterCatalog(
     registerLoading.value = true
     catalogError.value = ''
     try {
-      const result = await api.registers(search.value, selectedGroup.value, favoriteIds.value)
+      const result = await api.registers(
+        search.value,
+        selectedGroup.value,
+        favoriteIds.value,
+        parametersOnly.value,
+      )
       if (disposed || request !== requestNumber || source !== transport.value) return
       registers.value = result.items.map((row) =>
         source === 'cloud' ? row : { ...row, cloud: null },
       )
       catalogSize.value = result.catalog_size
       if (
+        parametersOnly.value &&
         selectedGroup.value &&
-        selectedGroup.value !== 'DIAG' &&
         registers.value.length &&
         ['cloud', 'warmlink_raw', 'standard_modbus', 'display_modbus'].includes(source)
       ) {
@@ -83,10 +87,15 @@ export function useRegisterCatalog(
   })
   watch(
     [page, transport],
-    () => {
+    ([currentPage], [previousPage]) => {
       requestNumber += 1
       registerLoading.value = false
-      if (page.value === 'parameters') void loadRegisters()
+      if (previousPage && previousPage !== currentPage) {
+        selectedGroup.value = ''
+        registers.value = []
+        invalidateSelection()
+      }
+      if (currentPage === 'parameters' || currentPage === 'registers') void loadRegisters()
     },
     { immediate: true },
   )
@@ -96,19 +105,28 @@ export function useRegisterCatalog(
     clearTimeout(timer)
     timer = setTimeout(
       () => {
-        if (page.value === 'parameters') void loadRegisters()
+        if (page.value === 'parameters' || page.value === 'registers') void loadRegisters()
       },
       current[0] !== previous[0] ? 240 : 0,
     )
   })
-  onMounted(async () => {
-    try {
-      const result = await api.registerGroups()
-      if (!disposed) registerGroups.value = result.items
-    } catch {
-      if (!disposed) registerGroups.value = []
-    }
-  })
+  watch(
+    parametersOnly,
+    async (onlyParameters, _, cleanup) => {
+      let active = true
+      cleanup(() => {
+        active = false
+      })
+      registerGroups.value = []
+      try {
+        const result = await api.registerGroups(onlyParameters)
+        if (active && !disposed) registerGroups.value = result.items
+      } catch {
+        if (active && !disposed) registerGroups.value = []
+      }
+    },
+    { immediate: true },
+  )
   onBeforeUnmount(() => {
     disposed = true
     requestNumber += 1

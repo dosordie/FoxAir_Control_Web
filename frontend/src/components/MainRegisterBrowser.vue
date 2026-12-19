@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { ChevronRight, Search, ArrowRight } from 'lucide-vue-next'
 import type { RegisterValue, TransportId } from '../api'
 const props = defineProps<{ rows: RegisterValue[]; transport: TransportId }>()
-const emit = defineEmits<{ parameters: [] }>()
+const emit = defineEmits<{ registers: [] }>()
 const open = ref(false)
 const query = ref('')
 const showSettings = ref(true)
@@ -149,8 +149,8 @@ function area(register: number) {
         </table>
         <p v-if="!rows.length" class="empty-state">Noch keine Registerwerte vorhanden.</p>
       </div>
-      <button class="outlined-action" type="button" @click="emit('parameters')">
-        Alle Parameter öffnen <ArrowRight :size="16" />
+      <button class="outlined-action" type="button" @click="emit('registers')">
+        Registerkatalog öffnen <ArrowRight :size="16" />
       </button>
     </template>
   </section>

@@ -61,6 +61,21 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(any(row["code"] == "D14" for row in response.json()["items"]))
 
+    def test_parameter_filter_leaves_the_register_catalog_available(self):
+        excluded = (1001, 2001, 2034, 1540, 1256, 2081, 1387, 2060, 6020)
+        params = [("favorite", reg) for reg in (*excluded, 1160, 1486)]
+        params.append(("favorites_only", "true"))
+        catalog = self.client.get("/api/registers", params=params).json()
+        self.assertEqual({row["register"] for row in catalog["items"]}, {*excluded, 1160, 1486})
+
+        parameters = self.client.get("/api/registers", params=[*params, ("parameters_only", "true")]).json()
+        self.assertEqual({row["register"]: row["group"] for row in parameters["items"]}, {1160: "R", 1486: "A"})
+        result = self.client.get("/api/registers", params={"parameters_only": "true", "query": "S01"}).json()
+        self.assertEqual(result["items"], [])
+        groups = self.client.get("/api/register-groups?parameters_only=true").json()["items"]
+        self.assertEqual({row["group"] for row in groups}, {"A", "H", "F", "D", "E", "R", "P", "G", "C", "Z", "SG"})
+        self.assertEqual(sum(row["count"] for row in groups), parameters["catalog_size"])
+
     def test_diagnostics_use_only_an_explicit_standard_modbus_read(self):
         from unittest.mock import patch
 
