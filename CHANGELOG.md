@@ -1,5 +1,12 @@
 # Änderungen
 
+## v0.1.22
+
+- Docker-Installationen lassen sich nach einmaliger Einrichtung direkt in FoxAir Control Web aktualisieren. Einstellungen und Verlauf bleiben erhalten.
+- Die Parametereinstellungen zeigen die für die Bedienung vorgesehenen Einstellungen. Statuswerte und Diagnoseinfos stehen im Registerbrowser. Mehrere Register haben kürzere deutsche Namen.
+- Bei Modbus Display zeigt die Timer-Kachel weiterhin das Zeitfenster und die Leistungsgrenze, wenn gerade keine neuen Werte eintreffen.
+- Ein Klick auf das Kamerabild schließt die Ansicht.
+
 ## v0.1.21
 
 - Die Parameterdetails zeigen den ursprünglichen Rohwert neben dem lesbaren Messwert. Modbus-Registerwörter und Cloud-Originalwerte werden passend zur Quelle angezeigt.

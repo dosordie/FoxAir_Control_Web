@@ -51,7 +51,11 @@ Die erstmalige Umwandlung bestehender Verzeichnisse benötigt einen Wartungszeit
 
 ## Docker
 
-Compose empfiehlt den festen Tag `ghcr.io/dosordie/foxair-control-web:0.1.0` **nach dessen Freigabe**. Updates erfolgen extern über Compose/Portainer. Die Container-GUI ruft weder systemctl noch einen Docker-Socket auf. Dasselbe Volume erhält Nutzer, Passwörter, Sitzungen, Bus-/Cloud-/Gira-Konfigurationen und Caches. Rückweg: vorherigen festen Image-Tag bzw. Digest auswählen. Siehe INSTALLATION_DOCKER.md.
+Für Docker-Installationen einen festen GHCR-Versionstag verwenden. Auf einer
+Compose-VM mit systemd kann der optionale Hilfsdienst ab v0.1.22 Updates aus
+der Web-App installieren. Manuelle Updates über Compose oder Portainer bleiben
+möglich. Das bestehende Datenvolume enthält weiterhin Nutzer, Einstellungen
+und Verlauf. [Einrichtung und Rückweg](INSTALLATION_DOCKER.md#updates-aus-der-web-app)
 
 ## Noch vor dem ersten Release abzunehmen
 
