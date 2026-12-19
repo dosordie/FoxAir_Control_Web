@@ -1,0 +1,8 @@
+{
+  "build_channel": "work",
+  "frontend_source_commit": "6c683a2ea31ffcd7a901f7a63a94de53a3fe13d7",
+  "schema": 1,
+  "source_commit": "6c683a2ea31ffcd7a901f7a63a94de53a3fe13d7",
+  "upstream_register_commit": "77ce611b7ab6fea942cfe18f4bdb23ac3b6c83f8",
+  "version": "0.1.23"
+}
