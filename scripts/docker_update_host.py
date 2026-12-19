@@ -243,6 +243,7 @@ def install(args):
             reference = LOCAL_IMAGE
         target = inspect(config, args.image) if args.image else old_image
         DIRECTORY.mkdir(parents=True, exist_ok=True)
+        DIRECTORY.chmod(0o755)
         requests = DIRECTORY / "requests"
         requests.mkdir(exist_ok=True)
         os.chown(requests, 0, 10001)
