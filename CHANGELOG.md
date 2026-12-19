@@ -1,5 +1,9 @@
 # Änderungen
 
+## v0.1.23
+
+- D24 heißt jetzt „Abtauquelle“. Die Beschreibung erklärt, welcher Wasserkreis beim Abtauen genutzt wird.
+
 ## v0.1.22
 
 - Docker-Installationen lassen sich nach einmaliger Einrichtung direkt in FoxAir Control Web aktualisieren. Einstellungen und Verlauf bleiben erhalten.
