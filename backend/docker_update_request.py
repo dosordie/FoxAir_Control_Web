@@ -17,17 +17,8 @@ RESULTS = {
 
 
 def available(release, build):
-    return bool(
-        release
-        and (
-            newer(release["version"], build["version"])
-            or (
-                release["version"] == build["version"]
-                and build["build_channel"] != "release"
-                and release["source_commit"] != build.get("source_commit")
-            )
-        )
-    )
+    # A stable image of the same version can predate the updater in a work build.
+    return bool(release and newer(release["version"], build["version"]))
 
 
 def state():

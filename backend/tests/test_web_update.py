@@ -86,6 +86,15 @@ class WebUpdateTests(unittest.TestCase):
             self.assertIn("wiederhergestellt", result["last_result"])
             unit.assert_not_called()
 
+    def test_managed_work_image_is_not_replaced_by_same_version_release(self):
+        release = {"version": "0.1.21", "source_commit": "b" * 40}
+        build = {
+            "version": "0.1.21",
+            "source_commit": "a" * 40,
+            "build_channel": "work",
+        }
+        self.assertFalse(docker_update_request.available(release, build))
+
     def test_work_update_requires_matching_frontend_and_uses_fixed_trigger(self):
         with (
             TemporaryDirectory() as tmp,

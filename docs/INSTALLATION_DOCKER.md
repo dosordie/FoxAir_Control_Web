@@ -131,8 +131,9 @@ Ersteinrichtung mit einem lokal gebauten Image (siehe „Lokales Image bauen“)
 den Aufruf um `--image foxair-web:local` ergänzen. Ein bereits lokal
 vorhandenes Release-Image lässt sich genauso übergeben.
 
-Anschließend unter **Einstellungen** als Administrator **Update installieren**
-wählen. Der Helfer lädt das freigegebene Image und ersetzt nur `foxair-web`.
+Sobald ein neueres Release verfügbar ist, unter **Einstellungen** als
+Administrator **Update installieren** wählen. Der Helfer lädt das freigegebene
+Image und ersetzt nur `foxair-web`.
 Bei einem fehlgeschlagenen Start versucht er, das vorige Image mit denselben
 Daten wieder zu starten. Im Updatebereich erscheint das Ergebnis automatisch.
 Die Web-App selbst benötigt keinen Zugriff auf den Docker-Socket.

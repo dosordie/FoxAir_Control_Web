@@ -158,10 +158,7 @@ def apply_release(config, digest):
         return "success"
     old_labels = prior["Config"]["Labels"] or {}
     old_version = old_labels.get("org.opencontainers.image.version", "")
-    old_revision = old_labels.get("org.opencontainers.image.revision")
-    if not newer(release["version"], old_version) and not (
-        release["version"] == old_version and release["source_commit"] != old_revision
-    ):
+    if not newer(release["version"], old_version):
         raise RuntimeError("Kein neueres freigegebenes Release verfügbar")
     command(config["docker"], "pull", image, timeout=600)
     target = inspect(config, image)
