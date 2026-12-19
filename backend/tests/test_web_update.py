@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from backend import web_update
+from backend import docker_update_request, web_update
 
 
 class WebUpdateTests(unittest.TestCase):
@@ -49,6 +49,41 @@ class WebUpdateTests(unittest.TestCase):
             self.assertEqual(result["available_version"], "0.1.3")
             with self.assertRaises(RuntimeError):
                 web_update.request_update()
+            unit.assert_not_called()
+
+    def test_managed_container_only_queues_the_released_image_digest(self):
+        release = {
+            "version": "0.1.1",
+            "source_commit": "b" * 40,
+            "frontend_source_commit": "b" * 40,
+            "image_digest": "sha256:" + "c" * 64,
+        }
+        with (
+            TemporaryDirectory() as tmp,
+            patch.dict("os.environ", {"FOXAIR_CONTAINER": "1"}),
+            patch.object(docker_update_request, "DIRECTORY", Path(tmp)),
+            patch("backend.releases.latest", return_value=release),
+            patch.object(docker_update_request, "latest", return_value=release),
+            patch.object(web_update, "_status_unit") as unit,
+        ):
+            request = Path(tmp) / "requests/pending"
+            request.parent.mkdir()
+            status = Path(tmp) / "status"
+            status.write_text("idle")
+            self.assertTrue(web_update.status()["installed"])
+            self.assertEqual(web_update.status()["available_version"], "0.1.1")
+            self.assertEqual(web_update.request_update(), {"requested": True})
+            self.assertEqual(request.read_text(), release["image_digest"])
+            self.assertTrue(web_update.status()["pending"])
+            with self.assertRaisesRegex(RuntimeError, "bereits"):
+                web_update.request_update()
+            status.write_text("running")
+            self.assertTrue(web_update.status()["running"])
+            request.unlink()
+            status.write_text("rolled_back")
+            result = web_update.status()
+            self.assertFalse(result["running"])
+            self.assertIn("wiederhergestellt", result["last_result"])
             unit.assert_not_called()
 
     def test_work_update_requires_matching_frontend_and_uses_fixed_trigger(self):

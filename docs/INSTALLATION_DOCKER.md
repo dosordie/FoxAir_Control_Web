@@ -114,9 +114,37 @@ Für ein Rollback ein zuvor verwendetes versioniertes GHCR-Image als
 `FOXAIR_IMAGE` setzen und neu starten. `docker compose down -v` **nicht**
 verwenden – es löscht das Datenvolume.
 
-Die Container-GUI zeigt Release-Informationen und Anweisungen für Compose/Portainer.
-Sie führt keine systemd-Befehle aus und benötigt keinen Docker-Socket.
-Zum Update den festen Tag in `FOXAIR_IMAGE` ändern, dann die obigen Befehle ausführen.
+### Updates aus der Web-App
+
+Für eine bestehende Compose-Installation auf einer Linux-VM mit systemd lässt
+sich der Update-Hilfsdienst einmalig einrichten. Dazu aus dem FoxAir-Web-Checkout
+auf dem Docker-Host starten. Den Pfad zur tatsächlich verwendeten Compose-Datei
+angeben. Bei einem abweichenden Compose-Projektnamen `--project NAME` ergänzen.
+
+```bash
+sudo python3 -m scripts.docker_update_host install /pfad/zur/compose.yaml
+```
+
+Die Einrichtung startet den bestehenden Dienst `foxair-web` kurz neu. Für den
+Update-Knopf muss das laufende Image diese Funktion bereits enthalten. Für die
+Ersteinrichtung mit einem lokal gebauten Image (siehe „Lokales Image bauen“)
+den Aufruf um `--image foxair-web:local` ergänzen. Ein bereits lokal
+vorhandenes Release-Image lässt sich genauso übergeben.
+
+Anschließend unter **Einstellungen** als Administrator **Update installieren**
+wählen. Der Helfer lädt das freigegebene Image und ersetzt nur `foxair-web`.
+Bei einem fehlgeschlagenen Start versucht er, das vorige Image mit denselben
+Daten wieder zu starten. Im Updatebereich erscheint das Ergebnis automatisch.
+Die Web-App selbst benötigt keinen Zugriff auf den Docker-Socket.
+
+Nach der Einrichtung liegt der aktuelle Image-Stand in
+`/etc/foxair-docker-update/compose.yaml`. Für manuelle Compose-Eingriffe diese
+Datei zusätzlich nach der ursprünglichen Compose-Datei mit `-f` angeben.
+Damit bleiben der konfigurierte Updatepfad und das gewählte Image auch bei
+manuellen Neustarts erhalten. Das Protokoll liegt auf der VM in
+`journalctl -u foxair-docker-update.service`. Der eingerichtete Dienst verwendet
+die beim Setup angegebene Compose-Datei und deren normale `.env`; Änderungen
+an diesen Dateien sind Teil der Administration der VM.
 
 ## GitHub-Prüfung und Veröffentlichung
 
@@ -147,6 +175,11 @@ verwenden; State-Dateien nicht pauschal löschen.
 
 HTTPS ist für Netzwerkzugriffe erforderlich. Bei vorgeschaltetem Proxy dessen **tatsächliche TCP-Peer-IP** über FOXAIR_TRUSTED_PROXY_IPS explizit im Compose-Environment konfigurieren; keine pauschalen Netze/Client-Forwarded-For-Werte vertrauen. Für SSO gelten zusätzlich die vorhandenen eigenen Proxy-Secret-/Benutzermapping-Regeln. Ein selbst behauptetes X-Forwarded-Proto ersetzt weder lokalen Einrichtungscode noch eine vertrauenswürdige Proxy-Konfiguration.
 
-Das Image enthält das gemeinsame Build-Manifest und meldet Version und SHA über /api/health. Im Container zeigt das Updatepanel Release-Informationen und Compose-/Portainer-Hinweise; systemd-Aufrufe und Hostupdates sind gesperrt. Feste Tags verwenden; latest ist nur eine ausdrückliche Rolling-Stable-Wahl. Zum Aktualisieren die gewählte Version in FOXAIR_IMAGE ändern, dann docker compose pull und docker compose up -d. Das benannte Volume bleibt erhalten. Ein Bind-Mount muss UID/GID 10001 gehören und darf keine bestehenden Dateien durch eine leere Verzeichnisquelle verdecken.
+Das Image enthält das gemeinsame Build-Manifest und meldet Version und SHA über
+`/api/health`. Bei manuell verwalteten Installationen die gewünschte Version
+in `FOXAIR_IMAGE` setzen und die Compose-Befehle oben ausführen. `latest` ist
+eine ausdrückliche Rolling-Stable-Wahl. Ein Bind-Mount für die App-Daten muss
+UID/GID 10001 gehören und darf keine bestehenden Dateien durch eine leere
+Verzeichnisquelle verdecken.
 
 **Keine Produktionskonfiguration oder Zugangsdaten ins Repository einchecken.**

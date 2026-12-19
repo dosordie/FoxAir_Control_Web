@@ -1,0 +1,11 @@
+[Unit]
+Description=Install a released FoxAir Web Docker image
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/usr/local/lib/foxair-docker-update
+ExecStart=/usr/bin/python3 -m scripts.docker_update_host run
+TimeoutStartSec=17min
+NoNewPrivileges=yes

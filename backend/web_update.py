@@ -19,6 +19,7 @@ import urllib.request
 from typing import Any
 
 from backend.cloud_config import STATE_DIR
+from backend import docker_update_request
 
 ROOT = Path(__file__).resolve().parents[1]
 TRIGGER = STATE_DIR / "update-request"
@@ -134,9 +135,16 @@ def status() -> dict[str, Any]:
     deployed = _deployed_sha()
     watcher = _status_unit(PATH_UNIT) if mode != "container" else {}
     service = _status_unit(SERVICE) if mode != "container" else {}
+    managed, docker_pending, docker_running, docker_result = (
+        docker_update_request.state() if container else (False, False, False, None)
+    )
     if paused():
         release, available, check = None, False, "paused"
-    elif mode == "container":
+    elif managed:
+        release = latest()
+        available = docker_update_request.available(release, build)
+        check = "checked" if release else "unavailable"
+    elif container:
         from backend.docker_updates import latest as docker_latest
 
         release = docker_latest()
@@ -194,8 +202,12 @@ def status() -> dict[str, Any]:
         )
         check = "checked" if release else "unavailable"
     return {
-        "installed": watcher.get("LoadState") == "loaded"
-        and watcher.get("ActiveState") == "active",
+        "installed": managed
+        if container
+        else (
+            watcher.get("LoadState") == "loaded"
+            and watcher.get("ActiveState") == "active"
+        ),
         "current": build.get("source_commit"),
         "deployed": deployed,
         "remote": release.get("source_commit") if release else None,
@@ -203,9 +215,11 @@ def status() -> dict[str, Any]:
         "build_ready": check == "checked",
         "check_status": check,
         "update_available": available,
-        "pending": TRIGGER.exists() if mode != "container" else False,
-        "running": service.get("ActiveState") in ("active", "activating"),
-        "last_result": service.get("Result"),
+        "pending": docker_pending if container else TRIGGER.exists(),
+        "running": docker_running
+        if container
+        else service.get("ActiveState") in ("active", "activating"),
+        "last_result": docker_result if container else service.get("Result"),
         "version": build["display_version"],
         "available_version": release.get("version") if release else None,
         "channel": build["build_channel"],
@@ -224,7 +238,7 @@ def request_update() -> dict[str, Any]:
     if paused():
         raise RuntimeError("Kommunikation pausiert")
     if os.getenv("FOXAIR_CONTAINER") == "1":
-        raise RuntimeError("Container über Compose oder Portainer aktualisieren")
+        return docker_update_request.request(info())
     installed = info()
     if installed["build_channel"] == "work":
         head = _remote_sha()

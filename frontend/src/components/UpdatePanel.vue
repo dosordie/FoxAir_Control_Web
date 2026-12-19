@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RefreshCw } from 'lucide-vue-next'
 import { api } from '../api'
 import type { UpdateStatus } from '../api'
@@ -12,15 +12,24 @@ const props = defineProps<{
   checkError?: string
   checkedAt?: Date | null
 }>()
-const emit = defineEmits<{ refresh: [] }>()
+const emit = defineEmits<{ refresh: []; requested: [] }>()
+const managedDocker = computed(
+  () => props.updateInfo?.update_mode === 'container' && props.updateInfo.installed,
+)
 const updateRequesting = ref(false)
 const updateError = ref('')
 const updateMessage = ref('')
-async function submitGitUpdate() {
+watch(
+  () => props.updateInfo,
+  () => {
+    if (managedDocker.value) updateMessage.value = ''
+  },
+)
+async function submitUpdate() {
   if (
     !props.secure ||
     !props.admin ||
-    !['release', 'work'].includes(props.updateInfo?.update_mode || '')
+    (!managedDocker.value && !['release', 'work'].includes(props.updateInfo?.update_mode || ''))
   ) {
     updateError.value = 'Für Updates als Administrator über einen zugelassenen Zugang anmelden.'
     return
@@ -32,7 +41,8 @@ async function submitGitUpdate() {
     await api.requestUpdate('')
     updateMessage.value =
       'Update angefordert. FoxAir prüft und installiert den passenden Stand. Die Web-App kann dabei kurz neu starten.'
-    emit('refresh')
+    if (managedDocker.value) emit('requested')
+    else emit('refresh')
   } catch (e) {
     updateError.value = e instanceof Error ? e.message : 'Update-Anforderung fehlgeschlagen'
   } finally {
@@ -53,9 +63,9 @@ async function submitGitUpdate() {
       </div>
       <RefreshCw :size="22" />
     </div>
-    <p v-if="updateInfo?.update_mode === 'container'" class="section-hint">
-      Container über Docker Compose oder Portainer aktualisieren. Keine Host-Updates aus der
-      Web-App.
+    <p v-if="updateInfo?.update_mode === 'container' && !managedDocker" class="section-hint">
+      Container über Docker Compose oder Portainer aktualisieren. Für Updates aus der Web-App kann
+      der Hilfsdienst einmalig auf dem Docker-Host eingerichtet werden.
     </p>
     <p v-else-if="updateInfo?.update_mode === 'work'" class="section-hint">
       Testinstallation auf work. Ein Update wird verfügbar, sobald der passende Frontend-Build
@@ -161,7 +171,7 @@ async function submitGitUpdate() {
       </button>
       <button
         type="button"
-        v-if="updateInfo && updateInfo.update_mode !== 'container'"
+        v-if="updateInfo && (updateInfo.update_mode !== 'container' || managedDocker)"
         class="main-action"
         :disabled="
           !updateInfo?.update_available ||
@@ -173,20 +183,35 @@ async function submitGitUpdate() {
           !secure ||
           updateRequesting
         "
-        @click="submitGitUpdate"
+        @click="submitUpdate"
       >
         <RefreshCw :size="16" :class="{ spinning: updateRequesting }" />
-        {{ updateRequesting ? 'Fordere Update an …' : 'Jetzt über GitHub aktualisieren' }}
+        {{
+          updateRequesting
+            ? 'Fordere Update an …'
+            : managedDocker
+              ? 'Update installieren'
+              : 'Jetzt über GitHub aktualisieren'
+        }}
       </button>
     </div>
-    <p v-if="updateMessage" class="success-text">{{ updateMessage }}</p>
+    <p v-if="managedDocker && (updateInfo?.running || updateInfo?.pending)" role="status">
+      Update läuft. FoxAir Control Web kann dabei kurz nicht erreichbar sein.
+    </p>
+    <p v-else-if="updateMessage" class="success-text">{{ updateMessage }}</p>
+    <p v-else-if="managedDocker && updateInfo?.last_result" role="status">
+      {{ updateInfo.last_result }}
+    </p>
     <p v-if="checkedAt" class="section-hint">
       Zuletzt geprüft {{ checkedAt.toLocaleString('de-DE') }} · Prüfung alle 15 Minuten bei
       geöffneter App.
     </p>
     <p v-if="checkError" class="read-error">{{ checkError }}</p>
     <p v-if="updateError" class="read-error">{{ updateError }}</p>
-    <p v-if="updateInfo && updateInfo.update_mode !== 'container'" class="section-hint">
+    <p
+      v-if="updateInfo && (updateInfo.update_mode !== 'container' || managedDocker)"
+      class="section-hint"
+    >
       Für Updates oben rechts als Administrator anmelden. Die Anmeldung bleibt bis zu 30 Tage
       erhalten, auch bei einem Serverneustart. Der Installationserfolg wird durch die nächste
       Statusprüfung bestätigt.

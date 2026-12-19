@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch FoxAir Web Docker update requests
+
+[Path]
+PathExists=/var/lib/foxair-docker-update/requests/pending
+
+[Install]
+WantedBy=multi-user.target
