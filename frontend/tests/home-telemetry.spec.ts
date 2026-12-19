@@ -1,8 +1,8 @@
 import { createApp, defineComponent, h, nextTick, reactive } from 'vue'
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { heatpumpState, fanIsRunning, currentTargetDelta, temperatureDifference } from '../src/telemetry'
 import MainRegisterBrowser from '../src/components/MainRegisterBrowser.vue'
-import type { RegisterValue, TransportId } from '../src/api'
+import { api, type RegisterValue, type TransportId } from '../src/api'
 
 const stamp = '2026-11-19T20:00:00Z'
 const now = Date.parse(stamp)
@@ -56,6 +56,38 @@ it('sorts every received register numerically and tracks only changed values wit
     expect(rows()).toHaveLength(1)
     expect(rows()[0]!.firstElementChild?.textContent).toBe('2014')
   } finally { app.unmount();root.remove() }
+})
+
+it('finds and reads a diagnostic register inside the existing browser', async () => {
+  const search = vi.spyOn(api, 'registers').mockResolvedValue({
+    catalog_size: 1,
+    items: [{ register: 6020, code: '', name: 'Wasserdurchfluss', description: 'Diagnosewert',
+      group: 'DIAG', type: 'FLOW_M3H_X100', unit: 'm³/h', mode: 'read', write_available: false,
+      value_map: {}, read_transport: 'standard_modbus' }],
+  })
+  const groups = vi.spyOn(api, 'registerGroups').mockResolvedValue({ items: [{ group: 'DIAG', count: 1 }] })
+  const read = vi.spyOn(api, 'read').mockResolvedValue({ ...row(6020, 0), transport: 'standard_modbus' })
+  const root = document.createElement('div')
+  const app = createApp(MainRegisterBrowser, { rows: [], transport: 'standard_modbus', canRead: true })
+  app.mount(root)
+  try {
+    const click = (name: string) => Array.from(root.querySelectorAll('button')).find(b => b.textContent?.trim() === name)!.click()
+    root.querySelector<HTMLButtonElement>('.register-preview-toggle')!.click()
+    await nextTick()
+    click('Alle Register')
+    await vi.waitFor(() => expect(root.textContent).toContain('Wasserdurchfluss'))
+    expect(search).toHaveBeenLastCalledWith('', '')
+    expect(read).not.toHaveBeenCalled()
+    click('Wasserdurchfluss')
+    await nextTick()
+    click('Register jetzt lesen')
+    await vi.waitFor(() => expect(read).toHaveBeenCalledWith(6020, 'standard_modbus'))
+  } finally {
+    app.unmount()
+    search.mockRestore()
+    groups.mockRestore()
+    read.mockRestore()
+  }
 })
 
 describe('dashboard temperature differences', () => {

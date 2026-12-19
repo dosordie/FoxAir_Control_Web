@@ -1,7 +1,7 @@
 import type { TimerM1 } from './api'
 
-export function inM1Window(timer: TimerM1 | null, now: Date): boolean {
-  if (!timer?.enabled || timer.stale || !timer.window) return false
+export function inM1Window(timer: TimerM1 | null, now: Date, allowStale = false): boolean {
+  if (!timer?.enabled || (timer.stale && !allowStale) || !timer.window) return false
 
   const { start, end, days } = timer.window
   const day = (now.getDay() + 6) % 7

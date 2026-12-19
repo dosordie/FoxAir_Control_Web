@@ -84,14 +84,6 @@ const specialRows = computed(() => {
   return selected.codes.map(code => byCode.get(code)).filter((row): row is CloudRow => !!row)
 })
 const parameterDetails = ref<InstanceType<typeof ParameterDetails> | null>(null)
-function selectCloudParameter(entry: CloudRow) {
-  cloudCodeSelected.value = entry
-  void parameterDetails.value?.open()
-}
-const showCloudCodes = ref(false)
-const cloudView = computed(() => page.value === 'registers' && showCloudCodes.value)
-const cloudKind = ref('')
-const cloudCodeSelected = ref<CloudRow | null>(null)
 let valuesTimer: ReturnType<typeof setTimeout> | undefined
 const deviceName = computed(() => snapshot.value?.device_name || 'FoxAir')
 const { status: updateStatus, version: installedVersion, loading: updateLoading, error: updateCheckError, checkedAt: updateCheckedAt, refresh: refreshUpdateStatus } = useUpdateStatus()
@@ -204,17 +196,6 @@ const browserRows = computed(() => {
           .map(row => ({...row, register: row.register!, raw:null, timestamp:row.timestamp!, value:row.value!, transport:'cloud'}))
   return values.map(row => ({...row, name:row.name || names.get(row.register)?.name || 'Register '+row.register}))
 })
-const filteredCloudRows = computed(() => {
-  const term = search.value.trim().toLowerCase()
-  return cloudRows.value.filter(row => {
-    if (cloudKind.value && row.kind !== cloudKind.value) return false
-    return !term || [row.code, row.name, String(row.register ?? ''), row.group]
-      .some(part => part.toLowerCase().includes(term))
-  }).sort((a, b) =>
-    a.code.localeCompare(b.code, 'de', { numeric: true })
-  )
-})
-
 const cloudByRegister = computed(() => {
   const result = new Map<number, CloudRow>()
   for (const item of cloudRows.value) {
@@ -312,7 +293,7 @@ function readingHint(key: string) {
 }
 const m1Selected = computed(() =>
   overviewLayout.value[mobileProfile ? 'mobile' : 'desktop'].includes('timer_m1') || glance.value.includes('timer_m1'))
-const { m1Limit, m1Status, m1InWindow } =
+const { m1Limit, m1Status, m1InWindow, m1Stale } =
   useTimerSummary(page, selectedTransport, transportPaused, m1Selected)
 const defrostSelected = computed(() => page.value === 'home' &&
   (overviewLayout.value[mobileProfile ? 'mobile' : 'desktop'].includes('last_defrost') ||
@@ -332,7 +313,7 @@ const readings = computed(() => {
     const field = key as OverviewField
     if (field === 'last_defrost') return [{ key, ...overviewFields[field], stale: false,
       compactText: true, text: lastDefrost.value }]
-    if (field === 'timer_m1') return [{ key, ...overviewFields[field], stale: m1Limit.value?.stale === true,
+    if (field === 'timer_m1') return [{ key, ...overviewFields[field], stale: m1Stale.value,
       compactText: false, text: m1Limit.value?.max_kw?.toLocaleString('de-DE', { maximumFractionDigits: 1 }) ?? '—' }]
     const row = field === 'spread' ? null : overviewMetrics.value[field]
     const stale = field === 'spread'
@@ -355,7 +336,6 @@ function metric(key: keyof Dashboard['metrics']) {
 function routeFromHash(): Page {
   const path = window.location.hash.slice(1).split('?')[0]
   if (path === '/parameters') return 'parameters'
-  if (path === '/registers') return 'registers'
   return path === '/settings' ? 'settings' : 'home'
 }
 function syncRoute() {
@@ -370,7 +350,7 @@ function navigate(target: Page, term = '') {
   if (target === 'parameters' && term) search.value = term
   window.location.hash = target === 'home' ? '#/' : '#/' + target
   syncRoute()
-  if (target === 'parameters' || target === 'registers') {
+  if (target === 'parameters') {
     void loadCloudValues()
   }
 }
@@ -390,7 +370,7 @@ function onVisibilityChange() {
   if (!document.hidden && page.value === 'home') {
     void loadDashboard(false)
   }
-  if (!document.hidden && (page.value === 'parameters' || page.value === 'registers')) {
+  if (!document.hidden && page.value === 'parameters') {
     void loadCloudValues()
     scheduleValueRefresh()
   }
@@ -398,7 +378,7 @@ function onVisibilityChange() {
 
 function scheduleValueRefresh() {
   clearTimeout(valuesTimer)
-  if (unmounted || !['parameters', 'registers'].includes(page.value) || document.hidden) return
+  if (unmounted || page.value !== 'parameters' || document.hidden) return
   valuesTimer = setTimeout(async () => {
     await loadCloudValues()
     scheduleValueRefresh()
@@ -410,9 +390,6 @@ async function loadCloudValues() {
     void loadLastValues()
     cloudOverview.value = await api.cloudValues()
     cloudRows.value = cloudOverview.value.items
-    if (cloudCodeSelected.value) {
-      cloudCodeSelected.value = cloudRows.value.find(row => row.code === cloudCodeSelected.value?.code) || null
-    }
     // The register table can show current values directly from cloudRows.
   } catch {
     // Preserve the last known values until the next refresh.
@@ -683,7 +660,7 @@ onBeforeUnmount(() => {
                       <small>{{ overviewFields.last_defrost.label }}</small></div>
                   </div>
                   <div v-else-if="key === 'timer_m1'" class="power-summary">
-                    <div :class="{'is-stale':m1Limit?.stale}">
+                    <div :class="{'is-stale':m1Stale}">
                       <Gauge :size="17" aria-hidden="true" />
                       <strong>{{ m1Limit?.max_kw?.toLocaleString('de-DE', { maximumFractionDigits: 1 }) ?? '—' }} kW</strong>
                       <small>{{ overviewFields.timer_m1.label }}</small>
@@ -697,47 +674,34 @@ onBeforeUnmount(() => {
               <p class="section-hint">Neue Messwerte erscheinen automatisch. Schreibfunktionen hängen von Verbindung und Benutzerrechten ab.</p>
             </section>
           </div>
-          <MainRegisterBrowser :rows="browserRows" :transport="selectedTransport" @registers="navigate('registers')" />
+          <MainRegisterBrowser :rows="browserRows" :transport="selectedTransport" :cloud-rows="cloudRows"
+            :can-read="selectedTransportInfo?.read_supported && !transportPaused"
+            :can-operate="canOperate && browserOnline && !transportPaused"
+            @parameters="navigate('parameters')" @refresh-cloud="loadCloudValues" />
         </div>
       </template>
 
-      <template v-else-if="page === 'parameters' || page === 'registers'">
+      <template v-else-if="page === 'parameters'">
         <section class="page-heading">
           <div>
             <span class="section-caption">FOX AIR / TECHNIK</span>
-            <h1>{{ page === 'registers' ? 'Registerkatalog' : 'Parameter & Einstellungen' }}</h1>
+            <h1>Parameter & Einstellungen</h1>
           </div>
           <button class="back-link" @click="navigate('home')"><ArrowLeft :size="17" /> Übersicht</button>
         </section>
         <div class="work-layout">
           <section class="panel register-list">
-            <ParameterFilters v-model:search="search" v-model:group="selectedGroup" :groups="orderedGroups" :show-groups="!cloudView" :favorites-only="favoritesOnly" :favorite-count="favoriteIds.length" @toggle-favorites="toggleFavoriteFilter">
-            <button v-if="page === 'parameters'" class="back-link" @click="navigate('registers')">Registerkatalog <ArrowRight :size="17" /></button>
-            <div v-if="page === 'registers'" class="source-tabs" role="group" aria-label="Register- oder Cloudansicht">
-              <button type="button" :class="{ active: !cloudView }" @click="showCloudCodes = false">Modbus-Register</button>
-              <button type="button" :class="{ active: cloudView }" @click="showCloudCodes = true">Alle Cloud-Codes <small>{{ cloudOverview?.total ?? 0 }}</small></button>
-            </div>
+            <ParameterFilters v-model:search="search" v-model:group="selectedGroup" :groups="orderedGroups" :show-groups="true" :favorites-only="favoritesOnly" :favorite-count="favoriteIds.length" @toggle-favorites="toggleFavoriteFilter">
             </ParameterFilters>
-            <div v-if="cloudView" class="scan-info">
-              <strong>{{ cloudOverview?.supported ?? 0 }} / {{ cloudOverview?.total ?? 0 }} Codes mit Wert</strong>
-              <span>Scan: {{ cloudOverview?.status === 'running' ? 'läuft (' + cloudOverview.progress + ')' : cloudOverview?.status || 'noch nicht gestartet' }}</span>
-              <span v-if="cloudOverview?.error">{{ cloudOverview.error }}</span>
-              <div class="parameter-groups">
-                <button v-for="option in [{ id: '', name: 'Alle' }, { id: 'live', name: 'Live' }, { id: 'static', name: 'Konfiguration' }, { id: 'other', name: 'Weitere' }]"
-                  :key="option.id" class="group-chip" :class="{ active: cloudKind === option.id }"
-                  @click="cloudKind = option.id">{{ option.name }}</button>
-              </div>
-              <button type="button" class="outlined-action" @click="loadCloudValues"><RefreshCw :size="15" /> Cache aktualisieren</button>
-            </div>
-            <div v-if="!cloudView" class="register-toolbar"><span>{{ registerLoading ? 'Suche …' : registers.length + ' Treffer · ' + catalogSize + ' Register gesamt' }}</span><span>{{ transportLabel }}</span></div>
-            <div v-if="!cloudView && selectedTransport==='display_modbus'" class="lte-summary">
+            <div class="register-toolbar"><span>{{ registerLoading ? 'Suche …' : registers.length + ' Treffer · ' + catalogSize + ' Register gesamt' }}</span><span>{{ transportLabel }}</span></div>
+            <div v-if="selectedTransport==='display_modbus'" class="lte-summary">
               <div class="lte-summary-info"><strong>Display · {{lteScan.completed}}/{{lteScan.total}} Parameterpakete</strong><span>{{busState?.connected?'Bus verbunden':'Bus nicht verbunden'}} · {{Object.keys(localValues).length}} Werte · passiver Empfang</span></div>
               <button class="outlined-action" :disabled="!adminAuthenticated || scanStarting || lteScan.status==='running' || !busState?.connected" @click="startLteScan">Alle Werte vom Bus lesen</button>
               <p v-if="lteScan.error" role="alert" class="read-error">{{lteScan.error}}</p>
             </div>
-            <LteScanSummary v-if="!cloudView&&selectedTransport==='warmlink_raw'" :scan="lteScan" :value-count="Object.keys(localValues).length" :connected="pushConnected" :starting="scanStarting" @refresh="startLteScan" />
-            <p v-if="!cloudView&&catalogError" role="alert" class="read-error">{{ catalogError }}</p>
-            <div v-if="!cloudView" class="register-items">
+            <LteScanSummary v-if="selectedTransport==='warmlink_raw'" :scan="lteScan" :value-count="Object.keys(localValues).length" :connected="pushConnected" :starting="scanStarting" @refresh="startLteScan" />
+            <p v-if="catalogError" role="alert" class="read-error">{{ catalogError }}</p>
+            <div class="register-items">
               <button v-for="entry in registers" :key="entry.register" class="register-item" :class="{ active: selectedRegister?.register === entry.register }" @click="selectRegister(entry)">
                 <span class="register-code">{{ entry.display_code || entry.code || entry.register }}</span>
                 <span class="register-title">{{ entry.name }}<small>{{ entry.register }}</small></span>
@@ -752,38 +716,9 @@ onBeforeUnmount(() => {
               </button>
               <p v-if="!registerLoading && !registers.length" class="empty-state">Keine passenden Register gefunden.</p>
             </div>
-            <div v-else class="register-items">
-              <button v-for="entry in filteredCloudRows" :key="entry.code" class="register-item"
-                :class="{ active: cloudCodeSelected?.code === entry.code }" @click="selectCloudParameter(entry)">
-                <span class="register-code">{{ entry.code }}</span>
-                <span class="register-title">{{ entry.name }}
-                  <small>{{ entry.register ? 'Register ' + entry.register : 'Nur Cloud' }} · {{ entry.kind }}</small></span>
-                <span class="register-measure" :class="{ unknown: entry.value == null, 'is-stale': entry.quality === 'stale' }" :title="relativeTimestamp(entry.timestamp)">
-                  {{ entry.display_value ?? textValue(entry.value) }} <small>{{ entry.unit }}</small>
-                  <small v-if="entry.quality === 'stale'">veraltet</small>
-                </span>
-                <ChevronRight :size="16" />
-              </button>
-              <p v-if="!filteredCloudRows.length" class="empty-state">Keine passenden Cloud-Codes.</p>
-            </div>
           </section>
           <ParameterDetails ref="parameterDetails">
-            <template v-if="cloudView && cloudCodeSelected">
-              <span class="section-caption">CLOUD-CODE</span>
-              <h2>{{ cloudCodeSelected.name }}</h2>
-              <span class="register-code large">{{ cloudCodeSelected.code }}</span>
-              <ParameterValue label="Cloud-Wert" :value="cloudCodeSelected.display_value ?? cloudCodeSelected.value" :unit="cloudCodeSelected.unit" :timestamp="cloudCodeSelected.timestamp" :quality="cloudCodeSelected.quality" />
-              <div class="detail-metadata">
-                <span>Modbus-Zuordnung <strong>{{ cloudCodeSelected.register ?? 'nicht bestätigt' }}</strong></span>
-                <span>Cloud-Kategorie <strong>{{ cloudCodeSelected.kind }}</strong></span>
-                <span>Mapping-Confidence <strong>{{ cloudCodeSelected.confidence || 'unbekannt' }}</strong></span>
-                <span>Quelle <strong>Cloud</strong></span><span>Unterstützung <strong>{{ cloudCodeSelected.supported ? 'Wert vorhanden' : 'kein Wert' }}</strong></span>
-                <ParameterRawValue :reading="{ ...cloudCodeSelected, transport: 'cloud' }" />
-              </div>
-              <p v-if="cloudCodeSelected.description" class="description parameter-description">{{ cloudCodeSelected.description }}</p>
-              <p class="section-hint">Cloud-Originalwert in API-Skalierung; keine Umrechnung anhand lokaler Modbus-Rohwerte.</p>
-            </template>
-            <template v-else-if="!cloudView && selectedRegister">
+            <template v-if="selectedRegister">
               <span class="section-caption">PARAMETERDETAILS</span>
               <div class="detail-top"><div><span class="register-code large">{{ selectedRegister.display_code || selectedRegister.code || selectedRegister.register }}</span><h2>{{ selectedRegister.name }}</h2></div><button type="button" class="favorite-button" :class="{selected:isFavorite(selectedRegister.register)}" :aria-pressed="isFavorite(selectedRegister.register)" :aria-label="isFavorite(selectedRegister.register)?'Favorit entfernen':'Als Favorit merken'" @click="toggleFavorite(selectedRegister.register)"><Star :size="23" :fill="isFavorite(selectedRegister.register)?'currentColor':'none'" /></button></div>
               <ParameterValue :value="selectedDetailValue?.display_value ?? selectedDetailValue?.value" :unit="selectedDetailValue?.unit ?? ''" :timestamp="selectedDetailValue?.timestamp" :quality="selectedDetailValue?.quality" />
@@ -796,7 +731,7 @@ onBeforeUnmount(() => {
               <button class="main-action" :disabled="reading || !selectedTransportInfo?.read_supported || (selectedRegister.read_transport != null && selectedTransport !== selectedRegister.read_transport)" @click="readRegister"><RefreshCw :size="18" :class="{ spinning: reading }" />{{ reading ? 'Wert wird gelesen …' : 'Register jetzt lesen' }}</button>
               <ParameterEditor v-if="selectedTransport!=='display_modbus'" :key="selectedTransport+':'+selectedRegister.register" :register="selectedRegister" :transport="selectedTransport" :admin="canOperate && browserOnline" :value="currentRegisterValue(selectedRegister.register)" @updated="readRegister" @read="currentValue=$event" />
             </template>
-            <div v-else class="empty-detail"><SlidersHorizontal :size="35" /><h2>{{ cloudView ? 'Cloud-Code auswählen' : 'Parameter auswählen' }}</h2><p>Vorhandene Werte sind in der Liste sichtbar. Für Details einen Eintrag öffnen.</p></div>
+            <div v-else class="empty-detail"><SlidersHorizontal :size="35" /><h2>Parameter auswählen</h2><p>Vorhandene Werte sind in der Liste sichtbar. Für Details einen Eintrag öffnen.</p></div>
           </ParameterDetails>
         </div>
       </template>

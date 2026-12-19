@@ -62,15 +62,33 @@ defineExpose({ open: openCamera })
       <p v-if="cameraFailed" role="alert">
         Kamerabild nicht verfügbar. Prüfe URL und Bildquelle in den Experteneinstellungen.
       </p>
-      <img
+      <button
         v-if="cameraOpen && cameraImageUrl"
         v-show="!cameraFailed"
-        class="heatpump-camera-stream"
-        :src="cameraImageUrl"
-        alt="Livebild der Wärmepumpe"
-        @load="cameraImageSettled(false)"
-        @error="cameraImageSettled(true)"
-      />
+        class="camera-image-close"
+        type="button"
+        aria-label="Kamerabild schließen"
+        @click="closeCamera"
+      >
+        <img
+          class="heatpump-camera-stream"
+          :src="cameraImageUrl"
+          alt="Livebild der Wärmepumpe"
+          @load="cameraImageSettled(false)"
+          @error="cameraImageSettled(true)"
+        />
+      </button>
     </div>
   </dialog>
 </template>
+
+<style scoped>
+.camera-image-close {
+  display: block;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+</style>

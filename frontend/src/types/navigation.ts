@@ -1,1 +1,1 @@
-export type Page = 'home' | 'parameters' | 'registers' | 'settings'
+export type Page = 'home' | 'parameters' | 'settings'

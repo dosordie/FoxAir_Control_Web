@@ -13,12 +13,17 @@ export function useTimerSummary(
   const m1Clock = ref(new Date())
   const m1Status = computed(() =>
     m1Limit.value?.enabled == null
-      ? 'Status unbekannt'
+      ? 'Noch keine Daten'
       : m1Limit.value.enabled
         ? 'Aktiviert'
         : 'Deaktiviert',
   )
-  const m1InWindow = computed(() => inM1Window(m1Limit.value, m1Clock.value))
+  const m1InWindow = computed(() =>
+    inM1Window(m1Limit.value, m1Clock.value, selectedTransport.value === 'display_modbus'),
+  )
+  const m1Stale = computed(
+    () => selectedTransport.value !== 'display_modbus' && m1Limit.value?.stale === true,
+  )
   watch(
     [page, selectedTransport, transportPaused, selected],
     ([current, transport, paused, visible], _, cleanup) => {
@@ -35,7 +40,12 @@ export function useTimerSummary(
         if (!document.hidden && navigator.onLine) {
           try {
             const value = await api.timerM1(transport)
-            if (active) m1Limit.value = value
+            if (active) {
+              const missing = value.enabled == null && value.max_kw == null && !value.window
+              if (transport !== 'display_modbus' || !missing || !m1Limit.value) {
+                m1Limit.value = value
+              }
+            }
           } catch {
             if (active && m1Limit.value) m1Limit.value = { ...m1Limit.value, stale: true }
           }
@@ -46,5 +56,5 @@ export function useTimerSummary(
     },
     { immediate: true },
   )
-  return { m1Limit, m1Status, m1InWindow }
+  return { m1Limit, m1Status, m1InWindow, m1Stale }
 }

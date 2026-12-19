@@ -25,13 +25,16 @@ it('starts another JPEG request after the configured delay and stops when closed
     await vi.advanceTimersByTimeAsync(1)
     expect(image.getAttribute('src')).toBe('/api/camera/stream?frame=2')
     image.dispatchEvent(new Event('load'))
-    root.querySelector('button')!.click()
+    image.click()
     await nextTick()
     expect(root.querySelector('img')).toBeNull()
     await vi.advanceTimersByTimeAsync(500)
     dialog.open()
     await nextTick()
     expect(root.querySelector('img')?.getAttribute('src')).toBe('/api/camera/stream?frame=3')
+    root.querySelector('button')!.click()
+    await nextTick()
+    expect(root.querySelector('img')).toBeNull()
   } finally {
     app.unmount()
   }
